@@ -1,0 +1,13 @@
+# Simple RAG Agent: tested on Python 3.12
+# Install:  python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+
+openai>=1.0                    # talks to the OpenAI model (GPT)
+fastembed>=0.4                 # turns text into numbers (embeddings), locally and for free
+langchain-community>=0.3       # FAISS vector store + FastEmbed wrapper (tested with 0.4.2)
+langchain-text-splitters>=0.3  # RecursiveCharacterTextSplitter (tested with 1.2.0)
+faiss-cpu>=1.8                 # the fast vector search library behind FAISS (tested with 1.16.0)
+pypdf>=5.0                     # reads text out of PDF files
+python-dotenv>=1.0             # loads your API key from the .env file
+streamlit>=1.40                # the web page (app.py)
+
+pytest>=8.0                    # only needed to run the tests

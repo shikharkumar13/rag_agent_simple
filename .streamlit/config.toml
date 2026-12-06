@@ -1,0 +1,7 @@
+# Streamlit settings for app.py (used both locally and on Render).
+
+[server]
+headless = true            # don't try to open a browser (there is none on a server)
+
+[browser]
+gatherUsageStats = false   # don't send usage statistics to Streamlit

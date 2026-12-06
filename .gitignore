@@ -1,0 +1,9 @@
+.env
+.venv/
+__pycache__/
+index/
+chat_history.json
+chat_history.tmp
+.fastembed_cache/
+.pytest_cache/
+.DS_Store

@@ -1,0 +1,30 @@
+# Render "Blueprint": tells Render how to build and run this project.
+# Render reads it from your GitHub repo. See deploy.md, part 2.
+
+services:
+  - type: web
+    name: rag-agent-simple
+    runtime: python
+    plan: free                  # sleeps after 15 min without visitors; ~1 min to wake up
+    branch: main
+    autoDeploy: true            # every `git push` to main redeploys the site
+
+    # Install the packages, then build the FAISS index from docs/.
+    # (index/ is in .gitignore, so it must be built here. This also downloads
+    # the embedding model once, at build time instead of on the first visit.)
+    buildCommand: pip install -r requirements.txt && python ingest.py
+
+    # Render tells the app which port to use in $PORT.
+    startCommand: streamlit run app.py --server.port $PORT --server.address 0.0.0.0
+
+    healthCheckPath: /_stcore/health   # Streamlit's built-in "I'm alive" page
+
+    envVars:
+      # sync: false = Render asks you for the value when you create the service.
+      # The values live only in Render's dashboard, never in git.
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: APP_PASSWORD       # optional: leave empty for a public site
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-4.1-mini
