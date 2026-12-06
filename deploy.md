@@ -334,20 +334,49 @@ You don't need to push anything to change these.
 | Answers say the AI failed, then show passages | Usually the OpenAI account is out of credit or the key is wrong. Turn on **Show debug notes** in the sidebar to see the error |
 | Build fails at `pip install` | Read the first red error in **Logs**. Usually a package version problem. Check that `requirements.txt` works locally in a fresh `.venv` |
 | Build log says `Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN…` | Only a warning: the build carries on. `render.yaml` now hides it (`HF_HUB_VERBOSITY=error`), so you see it only if the service was created before that change: push the latest `render.yaml`, then add `HF_TOKEN` (see step 6) under **Environment** → **Save, rebuild, and deploy**. Render only asks for `sync: false` values when a Blueprint is first created, so for an existing service you add it by hand |
+| Build fails with `bash: line 1: Collecting: command not found` (the log shows ``Running build command '`pip install …`'``) | The Build Command was saved with backticks around it. Service → **Settings** → **Build Command** → remove the backticks, check the Start Command too → **Save** → **Manual Deploy** → **Deploy latest commit** |
 | Build fails with `429 Too Many Requests` from `huggingface.co` | Hugging Face rate-limited the anonymous download. Add `HF_TOKEN` (see step 6) and redeploy |
 
 ### Deploying without `render.yaml` (dashboard only)
 
-If you'd rather click through the dashboard, choose **New +** → **Web Service**, pick the repo, and enter:
+If you'd rather click through the dashboard, choose **New +** → **Web Service**, pick the repo, and fill in the fields below.
 
-| Field | Value |
+> **Copy only the text inside the grey boxes. No backticks (`` ` ``), no quotes.**
+> Render runs these fields in bash, where backticks mean "run this, then run its *output* as a command".
+> A Build Command wrapped in backticks installs everything and then fails with
+> `bash: line 1: Collecting: command not found`.
+
+**Language:** `Python 3` · **Instance Type:** `Free`
+
+**Build Command**
+
+```
+pip install -r requirements.txt && python ingest.py
+```
+
+**Start Command**
+
+```
+streamlit run app.py --server.port $PORT --server.address 0.0.0.0
+```
+
+**Health Check Path** (under **Advanced**)
+
+```
+/_stcore/health
+```
+
+**Environment Variables** (under **Environment**). Type the values exactly as shown, with no backticks or quotes:
+
+| Key | Value |
 |---|---|
-| Runtime / Language | `Python 3` |
-| Build Command | `pip install -r requirements.txt && python ingest.py` |
-| Start Command | `streamlit run app.py --server.port $PORT --server.address 0.0.0.0` |
-| Health Check Path (under Advanced) | `/_stcore/health` |
-| Instance Type | `Free` |
-| Environment Variables | `OPENAI_API_KEY`, optionally `APP_PASSWORD` and `HF_TOKEN`, and `HF_HUB_VERBOSITY` = `error` |
+| OPENAI_API_KEY | your OpenAI key (starts with sk-) |
+| OPENAI_MODEL | gpt-4.1-mini |
+| HF_HUB_VERBOSITY | error |
+| HF_TOKEN | optional: your Hugging Face token (starts with hf_, see step 6) |
+| APP_PASSWORD | optional: a password for visitors |
+
+The Python version comes from the repo's `.python-version` file, so you don't need to set it here.
 
 ---
 
