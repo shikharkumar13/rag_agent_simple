@@ -268,8 +268,20 @@ git push
    |---|---|
    | `OPENAI_API_KEY` | your key from <https://platform.openai.com/api-keys> (the same one in your local `.env`) |
    | `APP_PASSWORD` | **optional.** A password visitors must type before chatting. Leave it empty for a fully public site |
+   | `HF_TOKEN` | **optional, recommended.** A free Hugging Face token, used to download the embedding model at build time. See below |
 
 6. Click **Apply** (or **Deploy Blueprint**).
+
+**Getting a Hugging Face token (free, 2 minutes):**
+
+1. Sign up or log in at <https://huggingface.co>.
+2. Go to <https://huggingface.co/settings/tokens> → **Create new token**.
+3. Token type: **Read**. Name: anything, e.g. `render-rag-agent`. Click **Create token**.
+4. Copy the token (it starts with `hf_`) and paste it as `HF_TOKEN` in Render.
+
+Without it, the build still works, but Hugging Face rate-limits anonymous downloads more strictly,
+and Render's servers share IP addresses with many other apps, so a build can occasionally fail
+with a `429 Too Many Requests` error. The token avoids that.
 
 > **Should you set `APP_PASSWORD`?** Every question makes two OpenAI calls, billed to **your** account.
 > With a public URL and no password, anyone who finds the link can spend your OpenAI credit.
@@ -321,7 +333,8 @@ You don't need to push anything to change these.
 | Sidebar says *Offline mode (no OPENAI_API_KEY set)* | The key is missing or misspelled in **Environment**. Fix it there and redeploy |
 | Answers say the AI failed, then show passages | Usually the OpenAI account is out of credit or the key is wrong. Turn on **Show debug notes** in the sidebar to see the error |
 | Build fails at `pip install` | Read the first red error in **Logs**. Usually a package version problem. Check that `requirements.txt` works locally in a fresh `.venv` |
-| Build log warns about `HF_TOKEN` | Harmless. The embedding model still downloads without a Hugging Face account |
+| Build log says `Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN…` | Only a warning: the build carries on. `render.yaml` now hides it (`HF_HUB_VERBOSITY=error`), so you see it only if the service was created before that change: push the latest `render.yaml`, then add `HF_TOKEN` (see step 6) under **Environment** → **Save, rebuild, and deploy**. Render only asks for `sync: false` values when a Blueprint is first created, so for an existing service you add it by hand |
+| Build fails with `429 Too Many Requests` from `huggingface.co` | Hugging Face rate-limited the anonymous download. Add `HF_TOKEN` (see step 6) and redeploy |
 
 ### Deploying without `render.yaml` (dashboard only)
 
@@ -334,7 +347,7 @@ If you'd rather click through the dashboard, choose **New +** → **Web Service*
 | Start Command | `streamlit run app.py --server.port $PORT --server.address 0.0.0.0` |
 | Health Check Path (under Advanced) | `/_stcore/health` |
 | Instance Type | `Free` |
-| Environment Variables | `OPENAI_API_KEY`, and optionally `APP_PASSWORD` |
+| Environment Variables | `OPENAI_API_KEY`, optionally `APP_PASSWORD` and `HF_TOKEN`, and `HF_HUB_VERBOSITY` = `error` |
 
 ---
 

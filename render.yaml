@@ -28,3 +28,13 @@ services:
         sync: false
       - key: OPENAI_MODEL
         value: gpt-4.1-mini
+
+      # The build downloads the embedding model from Hugging Face. Without a token
+      # it still works, but Hugging Face logs "You are sending unauthenticated
+      # requests to the HF Hub" and applies a lower rate limit, which Render's
+      # shared IP addresses can hit. A free "Read" token fixes both.
+      - key: HF_TOKEN           # optional: https://huggingface.co/settings/tokens
+        sync: false
+      # Show only real errors from the Hugging Face library, not notices like the one above.
+      - key: HF_HUB_VERBOSITY
+        value: error
