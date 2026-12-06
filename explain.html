@@ -5,74 +5,195 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Simple RAG Agent — A Beginner's Guide</title>
 <style>
+  /* ------------------------------------------------------------------ palette
+     Soft pastels with calm, readable accents. Every colour used on the page
+     (and in the diagrams) comes from these variables. */
   :root {
-    --bg: #fbfaf7; --panel: #ffffff; --ink: #1d1f24; --muted: #5d6270; --line: #e5e2db;
-    --accent: #2f5bd3; --accent-soft: #e8eefc;
-    --green: #1f8a5b; --green-soft: #e3f4ec;
-    --amber: #a86a00; --amber-soft: #fbf0dc;
-    --red: #b4382f; --red-soft: #fbe6e3;
-    --violet: #6b46c1; --violet-soft: #efe9fb;
-    --code-bg: #1e2230; --code-ink: #e6e8ef; --code-kw: #c3a6ff; --code-str: #a6e3a1; --code-com: #8b95ad;
-    --radius: 10px;
+    --bg: #f6f7fb; --panel: #ffffff; --ink: #1f2430; --muted: #5d6475; --line: #e3e6ee;
+    --accent: #3d6fd6; --accent-soft: #e8effc;
+    --green: #1e8763; --green-soft: #e2f4ec;
+    --amber: #a86b0c; --amber-soft: #fcf2e0;
+    --red: #bf4a40; --red-soft: #fcebe9;
+    --violet: #7056c4; --violet-soft: #efeafb;
+    --teal: #128083; --teal-soft: #e0f3f2;
+    --pink: #b84d80; --pink-soft: #fbe9f1;
+    --code-bg: #1e2333; --code-ink: #e4e7f0; --code-kw: #c7b2ff; --code-str: #a8e0b4; --code-com: #8f99b2;
+    --radius: 12px;
+    --shadow: 0 1px 2px rgba(31, 36, 48, .04), 0 4px 14px rgba(31, 36, 48, .05);
+    --sec: var(--accent); --sec-soft: var(--accent-soft);   /* the current section's colour */
+    --round: ui-rounded, "SF Pro Rounded", "Nunito", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #14161b; --panel: #1b1e25; --ink: #e7e8ec; --muted: #9aa1b2; --line: #2c303a;
-      --accent: #7f9cf5; --accent-soft: #232b45; --green: #5fd39a; --green-soft: #1b3229;
-      --amber: #f0b955; --amber-soft: #3a2f1a; --red: #f28b82; --red-soft: #3b2220;
-      --violet: #b69cf7; --violet-soft: #2c2441; --code-bg: #0f1117;
+      --bg: #13151c; --panel: #1a1d26; --ink: #e6e8ee; --muted: #9ba2b4; --line: #2a2e3a;
+      --accent: #86a6f4; --accent-soft: #212a42;
+      --green: #6fd3a6; --green-soft: #18302a;
+      --amber: #eebd68; --amber-soft: #352c1b;
+      --red: #f0948b; --red-soft: #372222;
+      --violet: #b9a2f5; --violet-soft: #2a2440;
+      --teal: #6fd0cf; --teal-soft: #163133;
+      --pink: #ee9cc3; --pink-soft: #36202c;
+      --code-bg: #0f1118;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 4px 14px rgba(0, 0, 0, .2);
     }
   }
+
+  /* One soft colour per section: headings, step numbers, table headers and
+     cards inside a section all pick it up. Code sections use the same colour
+     as their file in the "which file uses which" diagram. */
+  #what, #glossary                 { --sec: var(--accent); --sec-soft: var(--accent-soft); }
+  #picture, #practices, #deploy    { --sec: var(--teal);   --sec-soft: var(--teal-soft); }
+  #tour, #compare                  { --sec: var(--violet); --sec-soft: var(--violet-soft); }
+  #ideas, #limits                  { --sec: var(--amber);  --sec-soft: var(--amber-soft); }
+  #journey, #run                   { --sec: var(--green);  --sec-soft: var(--green-soft); }
+  #measure, #exercises             { --sec: var(--pink);   --sec-soft: var(--pink-soft); }
+  #c-config, #c-prompts            { --sec: var(--muted);  --sec-soft: var(--accent-soft); }
+  #c-ingest, #c-tests              { --sec: var(--green);  --sec-soft: var(--green-soft); }
+  #c-rag                           { --sec: var(--amber);  --sec-soft: var(--amber-soft); }
+  #c-safety                        { --sec: var(--red);    --sec-soft: var(--red-soft); }
+  #c-memory                        { --sec: var(--violet); --sec-soft: var(--violet-soft); }
+  #c-main                          { --sec: var(--accent); --sec-soft: var(--accent-soft); }
+  #c-app                           { --sec: var(--teal);   --sec-soft: var(--teal-soft); }
+
+  /* ------------------------------------------------------------------ base */
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1220px; margin: 0 auto; }
-  nav.toc { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 24px; border-right: 1px solid var(--line); font-size: 14px; }
-  nav.toc .brand { font-weight: 700; font-size: 15px; margin-bottom: 14px; }
-  nav.toc a { display: block; color: var(--muted); text-decoration: none; padding: 3px 0; }
-  nav.toc a:hover { color: var(--accent); }
-  nav.toc .grp { margin-top: 14px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); opacity: .8; }
-  nav.toc a.sub { padding-left: 12px; font-size: 13.5px; }
-  main { padding: 40px 48px 120px; min-width: 0; }
-  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav.toc { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); } main { padding: 28px 18px 80px; } }
-  header.hero { padding: 10px 0 30px; border-bottom: 1px solid var(--line); margin-bottom: 30px; }
-  .kicker { color: var(--accent); font-weight: 600; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
-  h1 { font-size: 38px; line-height: 1.15; margin: 8px 0 12px; letter-spacing: -.01em; }
-  h2 { font-size: 27px; margin: 64px 0 10px; padding-top: 10px; }
-  h3 { font-size: 19px; margin: 32px 0 8px; }
-  h4 { font-size: 16px; margin: 20px 0 6px; }
+  body {
+    margin: 0; color: var(--ink);
+    font: 16px/1.68 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(900px 520px at 100% -10%, var(--teal-soft), transparent 70%),
+      radial-gradient(800px 480px at -10% 30%, var(--violet-soft), transparent 70%),
+      radial-gradient(900px 600px at 110% 85%, var(--pink-soft), transparent 70%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+  ::selection { background: var(--accent-soft); color: var(--ink); }
+  [id] { scroll-margin-top: 18px; }
+
+  /* Thin reading-progress bar at the very top (added by the script at the end). */
+  #progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; z-index: 10;
+    background: linear-gradient(90deg, var(--teal), var(--accent), var(--violet), var(--pink));
+    border-radius: 0 3px 3px 0; transition: width .1s linear; }
+
+  /* ------------------------------------------------------------------ layout + sidebar */
+  .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); max-width: 1240px; margin: 0 auto; }
+  nav.toc {
+    position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto;
+    padding: 28px 16px 40px 20px; font-size: 14px;
+    background: color-mix(in srgb, var(--panel) 72%, transparent);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border-right: 1px solid var(--line);
+  }
+  nav.toc .brand { font: 700 16px var(--round); margin: 0 8px 16px; display: flex; align-items: center; gap: 6px; }
+  nav.toc a {
+    display: block; color: var(--muted); text-decoration: none; padding: 4px 10px; margin: 1px 0;
+    border-radius: 8px; border-left: 3px solid transparent; transition: background .15s, color .15s;
+  }
+  nav.toc a:hover { color: var(--ink); background: var(--accent-soft); }
+  nav.toc a.active { color: var(--accent); background: var(--accent-soft); border-left-color: var(--accent); font-weight: 600; }
+  nav.toc .grp { margin: 18px 10px 4px; font: 700 11px var(--round); text-transform: uppercase; letter-spacing: .09em; }
+  /* the brand line is the 1st div, so the four group labels are divs 2-5 */
+  nav.toc .grp:nth-of-type(2) { color: var(--accent); }
+  nav.toc .grp:nth-of-type(3) { color: var(--green); }
+  nav.toc .grp:nth-of-type(4) { color: var(--pink); }
+  nav.toc .grp:nth-of-type(5) { color: var(--teal); }
+  nav.toc a.sub { padding-left: 22px; font-size: 13.5px; }
+  main { padding: 36px 52px 120px; min-width: 0; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.toc { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    main { padding: 24px 16px 80px; }
+  }
+
+  /* ------------------------------------------------------------------ hero */
+  header.hero {
+    padding: 30px 34px 26px; margin-bottom: 34px; border-radius: 22px; border: 1px solid var(--line);
+    background:
+      radial-gradient(520px 260px at 0% 0%, var(--teal-soft), transparent 75%),
+      radial-gradient(520px 300px at 100% 100%, var(--violet-soft), transparent 75%),
+      linear-gradient(135deg, var(--accent-soft), var(--panel) 55%, var(--pink-soft));
+    box-shadow: var(--shadow);
+  }
+  .kicker { display: inline-block; color: var(--teal); background: var(--panel); border: 1px solid var(--line);
+    font: 700 12px var(--round); letter-spacing: .08em; text-transform: uppercase; padding: 4px 12px; border-radius: 999px; }
+
+  /* ------------------------------------------------------------------ type */
+  h1, h2, h3, h4 { font-family: var(--round); letter-spacing: -.01em; }
+  h1 { font-size: 40px; line-height: 1.15; margin: 14px 0 12px; }
+  h2 { font-size: 28px; margin: 68px 0 12px; padding-top: 6px; }
+  h2::before { content: ""; display: inline-block; width: 8px; height: .95em; margin-right: 14px; vertical-align: -.1em;
+    border-radius: 6px; background: var(--sec); box-shadow: 0 0 0 4px var(--sec-soft); }
+  h3 { font-size: 20px; margin: 34px 0 8px; }
+  h4 { font-size: 16.5px; margin: 20px 0 6px; }
   p { margin: 10px 0; }
-  .lead { font-size: 18.5px; color: var(--muted); max-width: 760px; }
-  a { color: var(--accent); }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
-  pre { background: var(--code-bg); color: var(--code-ink); padding: 14px 16px; border-radius: var(--radius); overflow-x: auto; font: 13.2px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 12px 0; }
-  pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
+  .lead { font-size: 18.5px; color: var(--muted); max-width: 780px; }
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  a:hover { color: var(--violet); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em;
+    background: var(--sec-soft); padding: 1px 6px; border-radius: 6px; }
+  h2 code { font-size: .8em; }
+  .small { font-size: 13.5px; color: var(--muted); }
+  hr { border: 0; height: 1px; margin: 48px 0;
+    background: linear-gradient(90deg, transparent, var(--teal), var(--violet), var(--pink), transparent); opacity: .45; }
+
+  /* ------------------------------------------------------------------ code */
+  pre { background: var(--code-bg); color: var(--code-ink); padding: 15px 18px; border-radius: var(--radius);
+    overflow-x: auto; font: 13.2px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 12px 0;
+    border: 1px solid rgba(255, 255, 255, .05); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+  pre code { background: none; padding: 0; font-size: inherit; color: inherit; border-radius: 0; }
   pre .c { color: var(--code-com); font-style: italic; }
   pre .k { color: var(--code-kw); }
   pre .s { color: var(--code-str); }
-  .file-tag { display: inline-block; font: 600 12px ui-monospace, Menlo, monospace; background: var(--violet-soft); color: var(--violet); padding: 3px 8px; border-radius: 6px; margin-bottom: 4px; }
-  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 var(--radius) var(--radius) 0; margin: 14px 0; }
+  kbd { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel); border: 1px solid var(--line);
+    border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+
+  /* ------------------------------------------------------------------ callouts, cards, pills */
+  .file-tag { display: inline-block; font: 600 12.5px ui-monospace, Menlo, monospace; background: var(--sec-soft); color: var(--sec);
+    padding: 3px 10px; border-radius: 8px; margin-bottom: 6px; }
+  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 13px 18px;
+    border-radius: 4px var(--radius) var(--radius) 4px; margin: 16px 0; }
   .callout.green { border-color: var(--green); background: var(--green-soft); }
   .callout.amber { border-color: var(--amber); background: var(--amber-soft); }
   .callout.violet { border-color: var(--violet); background: var(--violet-soft); }
-  .callout b.t { display: block; margin-bottom: 2px; }
+  .callout b.t { display: block; margin-bottom: 3px; font-family: var(--round); }
+  .callout code { background: color-mix(in srgb, var(--panel) 65%, transparent); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
   @media (max-width: 760px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--sec); border-radius: var(--radius);
+    padding: 14px 18px; box-shadow: var(--shadow); transition: transform .15s, box-shadow .15s; }
+  .card:hover { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(31, 36, 48, .05), 0 10px 24px rgba(31, 36, 48, .07); }
   .card h4 { margin-top: 0; }
   .emoji { font-size: 22px; }
-  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14.5px; background: var(--panel); }
-  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { background: var(--accent-soft); font-weight: 600; }
-  .section-box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px 22px 18px; margin: 22px 0; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 11px; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent); margin: 0 4px 6px 0; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+  .hero .pill:nth-of-type(6n+2) { background: var(--teal-soft); color: var(--teal); }
+  .hero .pill:nth-of-type(6n+3) { background: var(--violet-soft); color: var(--violet); }
+  .hero .pill:nth-of-type(6n+4) { background: var(--green-soft); color: var(--green); }
+  .hero .pill:nth-of-type(6n+5) { background: var(--amber-soft); color: var(--amber); }
+  .hero .pill:nth-of-type(6n)   { background: var(--pink-soft); color: var(--pink); }
+
+  /* ------------------------------------------------------------------ tables */
+  table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 14px 0; font-size: 14.5px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+  th, td { text-align: left; padding: 9px 13px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { background: var(--sec-soft); font-weight: 650; font-family: var(--round); }
+  tr:nth-child(even) td { background: color-mix(in srgb, var(--sec-soft) 35%, transparent); }
+
+  /* ------------------------------------------------------------------ code-reading sections */
+  .section-box { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--sec);
+    border-radius: 18px; padding: 8px 26px 20px; margin: 26px 0; box-shadow: var(--shadow); }
   .explain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 16px 0 6px; }
   .explain pre.verbatim { font-size: 12.5px; margin-top: 4px; }
-  .src { font: 600 12px ui-sans-serif, system-ui, sans-serif; color: var(--muted); margin-top: 10px; }
+  .src { display: inline-block; font: 600 12px ui-sans-serif, system-ui, sans-serif; color: var(--sec);
+    background: var(--sec-soft); padding: 2px 10px; border-radius: 999px; margin-top: 12px; justify-self: start; }
   .explain b.w { color: var(--accent); }
-  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); margin: 0 4px 4px 0; }
-  figure { margin: 18px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
-  figcaption { font-size: 13.5px; color: var(--muted); margin-top: 8px; }
+
+  /* ------------------------------------------------------------------ diagrams */
+  figure { margin: 20px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; box-shadow: var(--shadow); }
+  figcaption { font-size: 13.5px; color: var(--muted); margin-top: 10px; }
   svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
   svg text { fill: var(--ink); font-family: ui-sans-serif, system-ui, sans-serif; }
   svg .muted { fill: var(--muted); }
@@ -84,33 +205,51 @@
   svg .box-v { fill: var(--violet-soft); stroke: var(--violet); stroke-width: 1.5; }
   svg .arrow { stroke: var(--muted); stroke-width: 1.8; fill: none; }
   svg .axis { stroke: var(--line); stroke-width: 1.5; }
+
+  /* ------------------------------------------------------------------ steps + checklist */
   .steps { counter-reset: s; list-style: none; padding: 0; margin: 14px 0; }
-  .steps > li { counter-increment: s; position: relative; padding: 12px 16px 12px 58px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); margin-bottom: 10px; }
-  .steps > li::before { content: counter(s); position: absolute; left: 14px; top: 12px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+  .steps > li { counter-increment: s; position: relative; padding: 13px 18px 13px 60px; border: 1px solid var(--line);
+    background: var(--panel); border-radius: var(--radius); margin-bottom: 10px; box-shadow: var(--shadow); }
+  .steps > li::before { content: counter(s); position: absolute; left: 15px; top: 12px; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--sec-soft); color: var(--sec); border: 1.5px solid var(--sec);
+    font: 700 14px var(--round); display: grid; place-items: center; }
   .where { font: 600 12px ui-monospace, Menlo, monospace; color: var(--violet); }
-  .tree { font: 14px/1.7 ui-monospace, Menlo, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; overflow-x: auto; white-space: pre; }
+  .checklist { list-style: none; padding: 0; }
+  .checklist li { padding: 11px 16px 11px 46px; position: relative; border: 1px solid var(--line); background: var(--panel);
+    border-radius: var(--radius); margin-bottom: 8px; box-shadow: var(--shadow); }
+  .checklist li::before { content: "✓"; position: absolute; left: 15px; top: 11px; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--green-soft); color: var(--green); font-weight: 700; display: grid; place-items: center; font-size: 12px; }
+
+  /* ------------------------------------------------------------------ folder tree + terminal */
+  .tree { font: 14px/1.7 ui-monospace, Menlo, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 20px; overflow-x: auto; white-space: pre; box-shadow: var(--shadow); }
   .tree .d { color: var(--muted); }
-  .tree .n { color: var(--accent); font-weight: 600; }
-  .playground { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 16px 0; }
-  .playground input[type=text] { width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font-size: 15px; }
+  .tree .n { color: var(--sec); font-weight: 600; }
+  .term { background: var(--code-bg); color: var(--code-ink); border-radius: var(--radius); padding: 15px 18px;
+    font: 13px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; border: 1px solid rgba(255, 255, 255, .05); }
+  .term .u { color: #9cbcff; } .term .a { color: #a8e0b4; } .term .dim { color: #8f99b2; } .term .warn { color: #f2c07a; }
+
+  /* ------------------------------------------------------------------ interactive demos */
+  .playground { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--sec); border-radius: 16px;
+    padding: 18px; margin: 18px 0; box-shadow: var(--shadow); }
+  .playground input[type=text] { width: 100%; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); color: var(--ink); font-size: 15px; transition: border-color .15s, box-shadow .15s; }
+  .playground input[type=text]:focus { outline: none; border-color: var(--sec); box-shadow: 0 0 0 3px var(--sec-soft); }
+  .playground input[type=range] { accent-color: var(--sec); }
   .playground label { font-size: 14px; display: inline-flex; gap: 8px; align-items: center; margin-right: 18px; }
-  .examples button { margin: 8px 6px 0 0; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 4px 11px; cursor: pointer; font-size: 13px; }
-  .examples button:hover { border-color: var(--accent); color: var(--accent); }
+  .examples button { margin: 8px 6px 0 0; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px;
+    padding: 4px 12px; cursor: pointer; font-size: 13px; transition: all .15s; }
+  .examples button:hover { border-color: var(--sec); color: var(--sec); background: var(--sec-soft); }
   .trace { margin-top: 12px; font-size: 14px; }
-  .trace div { padding: 6px 10px; border-radius: 6px; margin: 4px 0; }
+  .trace div { padding: 7px 11px; border-radius: 8px; margin: 4px 0; }
   .trace .ok { background: var(--green-soft); } .trace .bad { background: var(--red-soft); } .trace .chg { background: var(--amber-soft); } .trace .skip { opacity: .45; }
   .final { margin-top: 10px; font-weight: 600; }
   .chunks { display: grid; gap: 8px; margin-top: 12px; }
-  .chunk { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 13px/1.6 ui-monospace, Menlo, monospace; background: var(--bg); }
+  .chunk { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font: 13px/1.6 ui-monospace, Menlo, monospace; background: var(--bg); }
   .chunk .meta { font: 600 11px ui-sans-serif, system-ui; color: var(--muted); margin-bottom: 2px; }
   .chunk mark { background: var(--violet-soft); color: var(--violet); outline: 1.5px dashed var(--violet); border-radius: 2px; }
-  .term { background: var(--code-bg); color: var(--code-ink); border-radius: var(--radius); padding: 14px 16px; font: 13px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
-  .term .u { color: #8fb6ff; } .term .a { color: #a6e3a1; } .term .dim { color: #8b95ad; } .term .warn { color: #f4b860; }
-  .checklist { list-style: none; padding: 0; }
-  .checklist li { padding: 10px 14px 10px 44px; position: relative; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); margin-bottom: 8px; }
-  .checklist li::before { content: "✓"; position: absolute; left: 14px; top: 9px; width: 20px; height: 20px; border-radius: 50%; background: var(--green-soft); color: var(--green); font-weight: 700; display: grid; place-items: center; font-size: 12px; }
-  .small { font-size: 13.5px; color: var(--muted); }
-  hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0; }
+
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .card, nav.toc a, #progress { transition: none; } }
 </style>
 </head>
 <body>
@@ -137,6 +276,7 @@
   <a class="sub" href="#c-safety">safety.py (try it)</a>
   <a class="sub" href="#c-memory">memory.py</a>
   <a class="sub" href="#c-main">main.py</a>
+  <a class="sub" href="#c-app">app.py (web)</a>
   <a class="sub" href="#c-tests">test_basics.py</a>
   <div class="grp">Go further</div>
   <a href="#measure">6. Measure it (eval.py)</a>
@@ -146,6 +286,21 @@
   <a href="#limits">10. Honest limitations</a>
   <a href="#exercises">11. Exercises</a>
   <a href="#glossary">12. Glossary</a>
+  <div class="grp">Share it</div>
+  <a href="#deploy">13. Put it online</a>
+  <a class="sub" href="#d-words">Words you'll meet</a>
+  <a class="sub" href="#d-before">Before you start</a>
+  <a class="sub" href="#d-connect">Connect GitHub to VS Code</a>
+  <a class="sub" href="#d-secrets">Keep secrets safe</a>
+  <a class="sub" href="#d-init">Create &amp; upload the repo</a>
+  <a class="sub" href="#d-daily">Save → commit → push</a>
+  <a class="sub" href="#d-local">Try the web app locally</a>
+  <a class="sub" href="#d-render">Deploy on Render</a>
+  <a class="sub" href="#d-watch">Watch the first deploy</a>
+  <a class="sub" href="#d-update">Updating the site</a>
+  <a class="sub" href="#d-manual">Set up by hand</a>
+  <a class="sub" href="#d-trouble">When something goes wrong</a>
+  <a class="sub" href="#d-clone">Another computer</a>
 </nav>
 
 <main>
@@ -153,8 +308,8 @@
 <header class="hero">
   <div class="kicker">Beginner's guide · rag_agent_simple</div>
   <h1>Build a chatbot that reads your documents, in plain Python</h1>
-  <p class="lead">This folder is a simplified version of <code>RAG_AGENT_CODE</code>. It has the same essential ideas (chunking, embeddings, retrieval, generation, self-critique, guardrails, memory and offline mode) in about 410 lines of code (plus plenty of comments), built from plain Python plus two well-known LangChain building blocks (the <code>RecursiveCharacterTextSplitter</code> and the <code>FAISS</code> vector store), with no LangChain chains, no LangGraph and no web server. This page explains every piece with pictures, real examples and two things you can try in the page.</p>
-  <span class="pill">Python 3.12</span><span class="pill">OpenAI</span><span class="pill">FastEmbed</span><span class="pill">LangChain splitter</span><span class="pill">FAISS</span><span class="pill">pypdf</span><span class="pill">pytest</span>
+  <p class="lead">This folder is a simplified version of <code>RAG_AGENT_CODE</code>. It has the same essential ideas (chunking, embeddings, retrieval, generation, self-critique, guardrails, memory and offline mode) in about 520 lines of code (plus plenty of comments), built from plain Python plus two well-known LangChain building blocks (the <code>RecursiveCharacterTextSplitter</code> and the <code>FAISS</code> vector store), with no LangChain chains and no LangGraph. You can chat with it in the terminal (<code>main.py</code>) or in your browser (<code>app.py</code>, a small <b>Streamlit</b> web page), and put the web version online for free (<a href="#deploy">section 13</a>). This page explains every piece with pictures, real examples and two things you can try in the page.</p>
+  <span class="pill">Python 3.12</span><span class="pill">OpenAI</span><span class="pill">FastEmbed</span><span class="pill">LangChain splitter</span><span class="pill">FAISS</span><span class="pill">pypdf</span><span class="pill">Streamlit</span><span class="pill">pytest</span><span class="pill">Render</span>
 </header>
 
 <!-- ===================================================================== -->
@@ -212,22 +367,29 @@
 ├── <b>rag.py</b>           <span class="d">④ Phase 2: retrieve → generate → critique</span>
 ├── <b>safety.py</b>        <span class="d">⑤ guardrails: block tricks, hide personal data</span>
 ├── <b>memory.py</b>        <span class="d">⑥ remembers the conversation (chat_history.json)</span>
-├── <b>main.py</b>          <span class="d">⑦ the chat loop that ties everything together</span>
-├── <b>test_basics.py</b>   <span class="d">⑧ 25 tests, no key or internet needed</span>
-├── <b>eval.py</b>          <span class="d">⑨ measures how well search works (python eval.py)</span>
+├── <b>main.py</b>          <span class="d">⑦ the chat loop in the terminal, ties everything together</span>
+├── <b>app.py</b>           <span class="d">⑧ the same chat as a web page (Streamlit)</span>
+├── <b>test_basics.py</b>   <span class="d">⑨ 25 tests, no key or internet needed</span>
+├── <b>eval.py</b>          <span class="d">⑩ measures how well search works (python eval.py)</span>
 ├── eval_questions.json <span class="d">the questions eval.py asks, with the expected answers</span>
 ├── requirements.txt <span class="d">  libraries to install</span>
 ├── .env.example     <span class="d">  copy to .env and add your key</span>
-├── .gitignore       <span class="d">  keeps .env, index/ and history out of git</span>
+├── .gitignore       <span class="d">  keeps .env, .venv/, index/ and history out of git</span>
 ├── README.md        <span class="d">  quick start</span>
+├── explain.html     <span class="d">  this page</span>
+├── deploy.md        <span class="d">  GitHub + Render steps as plain text (section 13 explains them)</span>
+├── render.yaml      <span class="d">  tells Render how to build and start the web app</span>
+├── .python-version  <span class="d">  the Python version Render installs (3.12.8)</span>
+├── .streamlit/      <span class="d">  config.toml: Streamlit server settings</span>
 ├── docs/            <span class="d">  a trial report (PDF), a short biography, a fictional company handbook</span>
 ├── <span class="d">index/             created by ingest.py (FAISS index + chunks.json)</span>
-└── <span class="d">chat_history.json  created when you chat</span></div>
+├── <span class="d">.venv/             your virtual environment (packages), created by you</span>
+└── <span class="d">chat_history.json  created when you chat in the terminal</span></div>
 <p>Read the files in the numbered order. Each one only uses files that come before it:</p>
 <figure>
 <svg viewBox="0 0 860 200" role="img" aria-label="Which file uses which">
   <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a93ab"/></marker></defs>
-  <rect class="box-a" x="350" y="10" width="160" height="42" rx="10"/><text x="430" y="37" text-anchor="middle" font-size="14" font-weight="700">main.py</text>
+  <rect class="box-a" x="320" y="10" width="220" height="42" rx="10"/><text x="430" y="37" text-anchor="middle" font-size="14" font-weight="700">main.py · app.py</text>
   <rect class="box-r" x="40" y="80" width="140" height="42" rx="10"/><text x="110" y="107" text-anchor="middle" font-size="14" font-weight="600">safety.py</text>
   <rect class="box-v" x="210" y="80" width="140" height="42" rx="10"/><text x="280" y="107" text-anchor="middle" font-size="14" font-weight="600">memory.py</text>
   <rect class="box-y" x="420" y="80" width="140" height="42" rx="10"/><text x="490" y="107" text-anchor="middle" font-size="14" font-weight="600">rag.py</text>
@@ -239,7 +401,7 @@
   <path class="arrow" d="M480,122 L400,148" marker-end="url(#ah2)"/><path class="arrow" d="M500,122 L540,148" marker-end="url(#ah2)"/>
   <path class="arrow" d="M130,122 L320,150" marker-end="url(#ah2)"/><path class="arrow" d="M290,122 L345,148" marker-end="url(#ah2)"/><path class="arrow" d="M680,122 L430,152" marker-end="url(#ah2)"/>
 </svg>
-<figcaption>Arrows mean "imports". <code>config.py</code> and <code>prompts.py</code> import nothing from the project, so they're the foundation.</figcaption>
+<figcaption>Arrows mean "imports". <code>config.py</code> and <code>prompts.py</code> import nothing from the project, so they're the foundation. <code>main.py</code> (terminal) and <code>app.py</code> (web) sit on top and use the same pipeline; the only difference is that <code>app.py</code> doesn't use <code>memory.py</code>, because it keeps each visitor's chat in their browser session instead.</figcaption>
 </figure>
 </section>
 
@@ -387,8 +549,8 @@ question·B = 0.8×0.0 + 0.6×1.0 = <b>0.60</b></code></pre>
   <li><div class="where">rag.generate()</div><b>OpenAI call #1.</b> System prompt (rules + 3 numbered passages) + question. The model replies: "The efficacy rate of clinical trial T001 was 78% [1]."</li>
   <li><div class="where">rag.critique()</div><b>OpenAI call #2.</b> "Score this answer 1–10 against the passages, reply in JSON." Reply: <code>{"score": 10, …}</code>. 10 ≥ 7, so the answer is kept.</li>
   <li><div class="where">safety.check_answer()</div>Not empty ✅. Scrub any personal data ✅.</li>
-  <li><div class="where">main.py</div>Print the answer, the sources and the debug notes.</li>
-  <li><div class="where">memory.add_turn()</div>Save the question and answer to <code>chat_history.json</code>, ready for follow-ups.</li>
+  <li><div class="where">main.py</div>Print the answer, the sources and the debug notes. (In the web version, <code>app.py</code> shows the same things as chat bubbles.)</li>
+  <li><div class="where">memory.add_turn()</div>Save the question and answer to <code>chat_history.json</code>, ready for follow-ups. (<code>app.py</code> keeps them in the visitor's browser session instead.)</li>
 </ol>
 </section>
 
@@ -436,7 +598,7 @@ MIN_SCORE = 0.55      <span class="c"># ignore chunks less similar than this (0 
 <span class="c"># ---------------------------------------------------------------- Step 3: generate</span>
 OPENAI_API_KEY = os.getenv(<span class="s">"OPENAI_API_KEY"</span>, <span class="s">""</span>)
 OPENAI_MODEL = os.getenv(<span class="s">"OPENAI_MODEL"</span>, <span class="s">"gpt-4.1-mini"</span>)
-TEMPERATURE = 0.2     <span class="c"># low = factual and consistent, high = creative</span>
+TEMPERATURE = <span class="k">None</span>     <span class="c"># low = factual and consistent, high = creative</span>
                       <span class="c"># Reasoning models (gpt-5..., o3, o4-mini) reject this setting:</span>
                       <span class="c"># set it to None if you switch OPENAI_MODEL to one of those.</span>
 
@@ -469,7 +631,7 @@ MIN_ANSWER_CHARS = 2       <span class="c"># "78%" is a perfectly good answer, s
 <li><b>No hard-coded secrets.</b> The API key lives in <code>.env</code>, which <code>.gitignore</code> keeps out of git. You share <code>.env.example</code> (no real key) instead.</li>
 <li><b>Paths built from <code>HERE</code></b> (the folder this file is in). The app finds <code>docs/</code> and <code>.env</code> no matter which folder you start it from, which avoids a classic beginner bug.</li>
 <li><b><code>USE_AI</code></b> is decided once: a key exists <i>and</i> offline mode is off. With no key, the app runs offline automatically instead of crashing.</li>
-<li><b>Temperature 0.2:</b> for factual Q&amp;A we want consistent, boring answers, not creative ones.</li>
+<li><b>Temperature:</b> how random the AI's wording is. For factual Q&amp;A a low value such as <code>0.2</code> gives consistent, boring answers, which is what we want. It's set to <code>None</code> here, which means "don't send it, use the model's default" (1.0 for GPT-4.1 models). That's required for reasoning models (gpt-5, o3, o4-mini), which reject any other value.</li>
 <li><b>Comments record why each number was chosen</b>, like the scores measured for <code>MIN_SCORE</code>, so whoever changes a value later knows what to re-check.</li>
 </ul>
 </div>
@@ -801,7 +963,7 @@ DISTANCE = DistanceStrategy.MAX_INNER_PRODUCT</code></pre>
 <li><b>Offline → still useful.</b> The search works without the AI, so show the passages.</li>
 <li><b>AI error → degrade gracefully.</b> No internet or quota used up? Show the passages instead of crashing.</li>
 </ul>
-<p><b>Why return a dictionary?</b> The function returns data and doesn't print anything. <code>main.py</code> decides how to display it, and a website could reuse the same function unchanged. (This is called <i>separating logic from presentation</i>.)</p>
+<p><b>Why return a dictionary?</b> The function returns data and doesn't print anything. <code>main.py</code> decides how to display it in the terminal, and <code>app.py</code> reuses the very same function, unchanged, to show it on a web page. (This is called <i>separating logic from presentation</i>, and <code>app.py</code> is the proof that it pays off.)</p>
 </div>
 </div>
 
@@ -1254,9 +1416,88 @@ PII_PATTERNS = [
 </div>
 </section>
 
+<!-- ============================ app ============================ -->
+<section id="c-app" class="section-box">
+<h3><span class="file-tag">app.py</span><br>⑧ The same chat as a web page 🌐</h3>
+<p><code>app.py</code> is <code>main.py</code>'s twin for the browser, built with <b>Streamlit</b>: a library that turns a Python script into a web page. You write ordinary Python; <code>st.chat_input()</code> draws a text box, <code>st.chat_message()</code> draws a chat bubble, <code>st.markdown()</code> writes text. Run it with <code>python -m streamlit run app.py</code> and open <a href="http://localhost:8501">localhost:8501</a>.</p>
+<div class="callout"><b class="t">How Streamlit runs your script</b>Every time a visitor does something (types a question, clicks a button), Streamlit runs <code>app.py</code> again <b>from top to bottom</b> and redraws the page. Two tools stop that from being slow or forgetful: <code>@st.cache_resource</code> (do slow work once, for everyone) and <code>st.session_state</code> (a dictionary that survives the re-runs, one per visitor).</div>
+<div class="explain">
+<div class="src">app.py · lines 51–62</div>
+<pre class="verbatim" data-file="app.py" data-lines="51-62"><code>@st.cache_resource(show_spinner=<span class="s">"Loading the documents and the embedding model..."</span>)
+<span class="k">def</span> load_pipeline():
+    <span class="s">"""Build the index if needed, then load the slow parts once for every visitor.
+
+    On Render the build command already runs `python ingest.py`, so this only
+    loads. Locally it also builds or rebuilds the index, just like main.py does.
+    """</span>
+    <span class="k">if</span> <span class="k">not</span> index_exists() <span class="k">or</span> docs_changed_since_index():
+        build_index()
+    get_embeddings()
+    get_index()
+    <span class="k">return</span> <span class="k">True</span></code></pre>
+<div>
+<p><b class="w">What:</b> builds the index if it's missing or out of date, then loads the embedding model and the FAISS index, the same start-up work <code>main()</code> does.</p>
+<p><b style="color:var(--green)">Why:</b></p>
+<ul>
+<li><b>Once per server, not once per click.</b> <code>@st.cache_resource</code> remembers the result, so the slow loading happens for the first visitor only; everyone after that shares it. (It's the web cousin of <code>lru_cache</code>.)</li>
+<li><b>On Render, the index is built at deploy time</b> by the build command (<code>python ingest.py</code>), so visitors never wait for it.</li>
+</ul>
+</div>
+</div>
+<div class="explain">
+<div class="src">app.py · lines 96–126</div>
+<pre class="verbatim" data-file="app.py" data-lines="96-126"><code><span class="k">def</span> recent_history():
+    <span class="s">"""The last few messages, in the plain {"role", "text"} shape rag.py expects."""</span>
+    <span class="k">return</span> [{<span class="s">"role"</span>: m[<span class="s">"role"</span>], <span class="s">"text"</span>: m[<span class="s">"text"</span>]} <span class="k">for</span> m <span class="k">in</span> st.session_state.messages][-config.HISTORY_WINDOW:]
+
+
+<span class="k">def</span> handle_question(question, show_debug):
+    <span class="c"># 1. Check the question BEFORE spending any work on it.</span>
+    check = safety.check_question(question)
+    <span class="k">for</span> note <span class="k">in</span> check.notes:
+        (st.info <span class="k">if</span> check.allowed <span class="k">else</span> st.warning)(note)
+    <span class="k">if</span> <span class="k">not</span> check.allowed:
+        <span class="k">return</span>
+
+    user_message = {<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"text"</span>: check.text}
+    show_message(user_message, show_debug)
+
+    <span class="c"># 2-4. Retrieve, generate and critique (all inside rag.py).</span>
+    <span class="k">with</span> st.spinner(<span class="s">"Searching the documents..."</span>):
+        result = answer_question(check.text, recent_history())
+
+    <span class="c"># 5. Check the answer BEFORE showing it.</span>
+    answer = {
+        <span class="s">"role"</span>: <span class="s">"model"</span>,
+        <span class="s">"text"</span>: safety.check_answer(result[<span class="s">"answer"</span>]),
+        <span class="s">"sources"</span>: result[<span class="s">"sources"</span>],
+        <span class="s">"notes"</span>: result[<span class="s">"notes"</span>],
+    }
+    show_message(answer, show_debug)
+
+    <span class="c"># 6. Remember it, for this visitor only. Drop the oldest messages past the limit.</span>
+    st.session_state.messages = (st.session_state.messages + [user_message, answer])[-config.MAX_SAVED_MESSAGES:]</code></pre>
+<div>
+<p><b class="w">What:</b> one full turn, exactly like <code>main.handle_question()</code>: <b>check → answer → check → show → remember</b>. Only the "show" and "remember" parts are different.</p>
+<p><b style="color:var(--green)">Why:</b></p>
+<ul>
+<li><b>Same pipeline, different screen.</b> The safety checks and <code>answer_question()</code> are imported unchanged. Only the display uses Streamlit (<code>st.info</code>/<code>st.warning</code> instead of <code>print</code>).</li>
+<li><b>Memory per visitor, not one shared file.</b> On a website, a single <code>chat_history.json</code> would mix everyone's conversations together, and Render wipes files on every restart. So each visitor's messages live in their own <code>st.session_state.messages</code>, which disappears when they close or refresh the tab.</li>
+<li><b>Same memory rules as the terminal.</b> <code>recent_history()</code> sends only the last <code>HISTORY_WINDOW</code> messages to the AI, and the list is trimmed to <code>MAX_SAVED_MESSAGES</code>, just like <code>memory.py</code>.</li>
+<li><b>Stores the cleaned question</b> (<code>check.text</code>), so personal data the safety check hid never comes back.</li>
+</ul>
+</div>
+</div>
+<h4>Two small safety nets</h4>
+<ul>
+<li><b>Optional password.</b> If <code>APP_PASSWORD</code> is set (in <code>.env</code> or on Render), <code>password_ok()</code> shows a password box first. Every question costs two OpenAI calls on <i>your</i> account, so this stops strangers spending your credit. It compares with <code>hmac.compare_digest</code>, which takes the same time however many characters match, so the password can't be guessed one letter at a time.</li>
+<li><b>A friendly message instead of a traceback</b> when the app is started from a Python that lacks the project's packages (a common mix-up when Anaconda is installed). It names the missing package, the Python that was used, and the exact commands to fix it.</li>
+</ul>
+</section>
+
 <!-- ============================ tests ============================ -->
 <section id="c-tests" class="section-box">
-<h3><span class="file-tag">test_basics.py</span><br>⑧ Tests: proof that it works ✅</h3>
+<h3><span class="file-tag">test_basics.py</span><br>⑨ Tests: proof that it works ✅</h3>
 <p>Run <code>pytest -q</code>. All <b>25 tests</b> pass in under a second, with <b>no API key, no internet and no model download</b>.</p>
 <div class="explain">
 <div class="src">test_basics.py · lines 23–34</div>
@@ -1442,7 +1683,8 @@ PII_PATTERNS = [
   <li><b>Only load pickle files you created yourself.</b> <span class="small">allow_dangerous_deserialization in load_index()</span></li>
   <li><b>Keep libraries at the edges</b>: convert their objects to plain data where they enter your code. <span class="small">search() turns Documents into dicts</span></li>
   <li><b>Re-run your measurements after changing the pipeline</b>, not just the settings. <span class="small">eval.py after switching to FAISS</span></li>
-  <li><b>Logic returns data; the UI decides how to show it.</b> <span class="small">answer_question() returns a dict</span></li>
+  <li><b>Logic returns data; the UI decides how to show it.</b> That's why one pipeline powers two interfaces. <span class="small">answer_question() returns a dict, used by main.py and app.py</span></li>
+  <li><b>Secrets live in environment variables, never in git.</b> <span class="small">.env locally (in .gitignore), the Environment tab on Render</span></li>
   <li><b>Tests that need no network, written as readable rules.</b> <span class="small">test_basics.py</span></li>
   <li><b>Helpful error messages that say what to do next.</b> <span class="small">"No index found. Build it first with: python ingest.py"</span></li>
 </ul>
@@ -1462,9 +1704,9 @@ PII_PATTERNS = [
 <tr><td>Agent flow</td><td>One function with <code>if</code> statements</td><td>LangGraph state graph (nodes + edges)</td><td>Complex branching, loops and tools stay manageable</td></tr>
 <tr><td>Fallback when nothing is found</td><td>Say "not found"</td><td>Tavily web search</td><td>Answers questions outside your documents</td></tr>
 <tr><td>Guardrails</td><td>3 functions</td><td>Validator classes + engine + optional Guardrails AI</td><td>Pluggable rules, both directions</td></tr>
-<tr><td>Memory</td><td>One JSON file</td><td>Per-session files, LRU cap, locks</td><td>Many website visitors at once</td></tr>
-<tr><td>Interface</td><td>Terminal</td><td>Terminal + FastAPI website</td><td>Public deployment</td></tr>
-<tr><td>Web safety</td><td>—</td><td>Rate limiting, session cookies, size limits, safe errors</td><td>A public URL costs money and attracts abuse</td></tr>
+<tr><td>Memory</td><td>One JSON file (terminal); one browser session per visitor (web, lost on refresh)</td><td>Per-session files, LRU cap, locks</td><td>Many website visitors at once</td></tr>
+<tr><td>Interface</td><td>Terminal (<code>main.py</code>) + Streamlit web page (<code>app.py</code>)</td><td>Terminal + FastAPI website</td><td>FastAPI is a full web framework: other programs can call it as an API, and you control every part of the page. Streamlit is quicker to write but decides the page layout for you</td></tr>
+<tr><td>Web safety</td><td>Optional password (<code>APP_PASSWORD</code>) + the question size limits in <code>safety.py</code></td><td>Rate limiting, session cookies, size limits, safe errors</td><td>A public URL costs money and attracts abuse</td></tr>
 <tr><td>Measuring quality</td><td><code>eval.py</code>: 34 questions, pass/fail + score gap</td><td>—</td><td>(Neither has an answer-quality eval yet. Production systems add one: see <a href="#measure">section 6</a>.)</td></tr>
 <tr><td>Observability</td><td><code>[debug]</code> lines</td><td>Langfuse tracing</td><td>Inspect every AI call in a dashboard</td></tr>
 </table>
@@ -1484,14 +1726,18 @@ pip install -r requirements.txt</code></pre></li>
   <li><b>Add your OpenAI key</b> (optional, but needed for written answers)
 <pre><code>cp .env.example .env
 <span class="c"># open .env and paste your key from https://platform.openai.com/api-keys</span></code></pre></li>
-  <li><b>Chat</b> (builds the index automatically the first time)
+  <li><b>Chat in the terminal</b> (builds the index automatically the first time)
 <pre><code>python main.py</code></pre></li>
+  <li><b>…or chat in your browser</b>, then open <a href="http://localhost:8501">localhost:8501</a> (stop it with <kbd>Control</kbd> + <kbd>C</kbd>)
+<pre><code>python -m streamlit run app.py</code></pre>
+  <span class="small">Use <code>python -m streamlit</code>, not just <code>streamlit</code>: it guarantees the <code>.venv</code> Python runs the app (<a href="#d-local">why</a>).</span></li>
   <li><b>Run the tests</b>
 <pre><code>pytest -q</code></pre></li>
   <li><b>Measure search quality</b> (no key needed)
 <pre><code>python eval.py</code></pre></li>
 </ol>
-<p>Without a key, the banner says <i>"Offline mode"</i> and each answer is the matching passages, word for word, clearly labelled as such.</p>
+<p>Without a key, the banner (or the web page's sidebar) says <i>"Offline mode"</i> and each answer is the matching passages, word for word, clearly labelled as such.</p>
+<p>Every new terminal needs <code>source .venv/bin/activate</code> again before these commands. To put the web version online, see <a href="#deploy">section 13</a>.</p>
 </section>
 
 <!-- ===================================================================== -->
@@ -1502,7 +1748,8 @@ pip install -r requirements.txt</code></pre></li>
 <div class="callout amber"><b class="t">Keyword guardrails are blunt</b>They catch common tricks, not clever ones. Real systems add a classifier model or a dedicated library. The point here is to show <i>where</i> safety checks go.</div>
 <div class="callout amber"><b class="t">Scale</b>Our flat FAISS index compares the question with every chunk. That's fine for hundreds of thousands of chunks. For millions, FAISS has approximate indexes (such as IVF and HNSW) that skip most of the table, at a small cost in accuracy.</div>
 <div class="callout amber"><b class="t"><code>langchain-community</code> is no longer maintained</b>The <code>FAISS</code> and <code>FastEmbedEmbeddings</code> classes come from <code>langchain-community</code>, which LangChain sunset in 2026 (its repository is now read-only). It still installs and works, and <code>RAG_AGENT_CODE</code> uses the same imports, but it gets no more fixes, and recent versions print a <code>DeprecationWarning</code> when you run <code>python ingest.py</code> or <code>pytest</code>. FAISS has no official standalone LangChain package yet. If you outgrow this, use the <code>faiss</code> library directly (it's what runs underneath), or a vector store with a maintained integration package. Because <code>search()</code> is the only function that touches the vector store, that switch stays small.</div>
-<div class="callout amber"><b class="t">One user, one conversation</b>There's a single <code>chat_history.json</code>. A website would need a separate history per visitor. See <code>SessionStore</code> in the full version.</div>
+<div class="callout amber"><b class="t">Memory is simple</b>The terminal keeps a single <code>chat_history.json</code>: one user, one conversation. The web page keeps one conversation per visitor, but only in the browser session, so it's gone when the tab is refreshed or the server restarts. Keeping chats across visits needs a store on the server: see <code>SessionStore</code> in the full version.</div>
+<div class="callout amber"><b class="t">The online version is a demo, not a product</b>On Render's free plan the site sleeps after 15 minutes without visitors and takes about a minute to wake up, and it has 512 MB of memory (the app uses about 370 MB). Apart from the optional password there's no limit on how many questions a visitor can ask, and each one costs OpenAI credit. Fine for sharing with friends or a portfolio; a public product would add rate limiting and accounts.</div>
 </section>
 
 <!-- ===================================================================== -->
@@ -1519,6 +1766,7 @@ pip install -r requirements.txt</code></pre></li>
   <div class="card"><h4>🟡 Medium</h4>
   <ol>
     <li>Add a <code>/sources</code> command that prints the full text of the last passages used.</li>
+    <li>In <code>app.py</code>, show the passages used under each answer in a fold-out box (<code>st.expander</code>). Hint: <code>answer_question()</code> would need to return them too.</li>
     <li>Add a new injection phrase plus a test for it in <code>test_basics.py</code>.</li>
     <li>Remove <code>"\n\n"</code> from the splitter's separators, rebuild, and run <code>python eval.py</code>. Do paragraph-aware chunks matter here?</li>
     <li>Make the AI answer in the user's language by editing <code>prompts.py</code> only.</li>
@@ -1570,8 +1818,350 @@ pip install -r requirements.txt</code></pre></li>
 <tr><td>Rank</td><td>The position of the right passage in the results (#1 = first).</td><td>eval.py</td></tr>
 <tr><td>Citation</td><td>A marker like [1] in the answer, pointing at the passage it came from.</td><td>cited_sources()</td></tr>
 <tr><td>Monkeypatch / fake</td><td>Swap a real function for a pretend one during a test.</td><td>test_basics.py</td></tr>
+<tr><td>Streamlit</td><td>A library that turns a Python script into a web page.</td><td>app.py</td></tr>
+<tr><td>Session state</td><td>Streamlit's per-visitor dictionary that survives re-runs of the script.</td><td>app.py (<code>st.session_state</code>)</td></tr>
+<tr><td>Virtual environment</td><td>A private set of Python packages for one project.</td><td>.venv/</td></tr>
+<tr><td>Environment variable</td><td>A setting given to a program from outside its code, like your API key.</td><td>.env, Render's Environment tab</td></tr>
+<tr><td>Git, commit, push, deploy…</td><td>Explained in plain words in <a href="#d-words">section 13.1</a>.</td><td>section 13</td></tr>
 </table>
 <p class="small" style="margin-top:30px">All scores and chat output on this page were recorded from this exact code while it was being built and tested.</p>
+</section>
+
+<!-- ===================================================================== -->
+<section id="deploy">
+<h2>13. Put it online: VS Code → GitHub → Render</h2>
+<p class="lead">So far the chatbot only runs on your own computer. This section takes you, one small step at a time, from "a folder on my laptop" to "a web page anyone with the link can open". No experience with Git, GitHub or servers is assumed. The same steps are in <code>deploy.md</code> in plain text, for copying commands.</p>
+
+<figure>
+<svg viewBox="0 0 920 210" role="img" aria-label="Your code travels from VS Code to GitHub to Render to visitors">
+  <defs><marker id="ah-dep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a93ab"/></marker></defs>
+  <rect class="box-a" x="15" y="40" width="190" height="96" rx="12"/><text x="110" y="72" text-anchor="middle" font-size="15" font-weight="700">💻 Your computer</text><text x="110" y="94" text-anchor="middle" font-size="12" class="muted">VS Code + Git</text><text x="110" y="113" text-anchor="middle" font-size="12" class="muted">you write and save code</text>
+  <rect class="box-v" x="255" y="40" width="190" height="96" rx="12"/><text x="350" y="72" text-anchor="middle" font-size="15" font-weight="700">🐙 GitHub</text><text x="350" y="94" text-anchor="middle" font-size="12" class="muted">an online copy</text><text x="350" y="113" text-anchor="middle" font-size="12" class="muted">of your project</text>
+  <rect class="box-g" x="495" y="40" width="190" height="96" rx="12"/><text x="590" y="72" text-anchor="middle" font-size="15" font-weight="700">☁️ Render</text><text x="590" y="94" text-anchor="middle" font-size="12" class="muted">a computer in the cloud</text><text x="590" y="113" text-anchor="middle" font-size="12" class="muted">that runs app.py for you</text>
+  <rect class="box" x="735" y="40" width="170" height="96" rx="12"/><text x="820" y="72" text-anchor="middle" font-size="15" font-weight="700">🌍 Visitors</text><text x="820" y="94" text-anchor="middle" font-size="12" class="muted">open the link</text><text x="820" y="113" text-anchor="middle" font-size="12" class="muted">in any browser</text>
+  <path class="arrow" d="M205,88 L253,88" marker-end="url(#ah-dep)"/><text x="229" y="160" text-anchor="middle" font-size="12.5" font-weight="600">git push</text>
+  <path class="arrow" d="M445,88 L493,88" marker-end="url(#ah-dep)"/><text x="469" y="160" text-anchor="middle" font-size="12.5" font-weight="600">auto-deploy</text>
+  <path class="arrow" d="M685,88 L733,88" marker-end="url(#ah-dep)"/><text x="709" y="160" text-anchor="middle" font-size="12.5" font-weight="600">https://…</text>
+  <text x="460" y="195" text-anchor="middle" font-size="12" class="muted">After the first setup, publishing a change is just: save → commit → push. Render notices and updates the site by itself.</text>
+</svg>
+<figcaption>Three places, three jobs: you <b>edit</b> on your computer, GitHub <b>stores</b> the code, Render <b>runs</b> it for the world.</figcaption>
+</figure>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-words">13.1 Words you'll meet</h3>
+<table>
+<tr><th>Word</th><th>In plain words</th></tr>
+<tr><td>Terminal</td><td>A window where you type commands instead of clicking. VS Code has one built in at the bottom.</td></tr>
+<tr><td>Git</td><td>A program on your computer that takes "snapshots" of your project, so you can see what changed and go back if needed.</td></tr>
+<tr><td>Repository (repo)</td><td>A project folder that Git is looking after. It has a hidden <code>.git</code> folder where the snapshots live.</td></tr>
+<tr><td>Commit</td><td>One snapshot, with a short message saying what changed ("Add web app"). Think "save point in a game".</td></tr>
+<tr><td>Stage (<code>git add</code>)</td><td>Choosing which changes go into the next commit. Like putting items in a box before sealing it.</td></tr>
+<tr><td>GitHub</td><td>A website that keeps an online copy of your repo. Git is the tool; GitHub is the place.</td></tr>
+<tr><td>Remote / <code>origin</code></td><td>The online copy your local repo is linked to. <code>origin</code> is just its nickname.</td></tr>
+<tr><td>Push / pull</td><td><b>Push</b> = upload your new commits to GitHub. <b>Pull</b> = download commits from GitHub.</td></tr>
+<tr><td>Branch <code>main</code></td><td>The main line of your project's history. Beginners only need this one.</td></tr>
+<tr><td><code>.gitignore</code></td><td>A list of files Git must never save, like your secret key in <code>.env</code>.</td></tr>
+<tr><td>Virtual environment (<code>.venv</code>)</td><td>A private box of Python packages for this one project, so projects don't mix up their packages.</td></tr>
+<tr><td>Render</td><td>A hosting company. It copies your repo from GitHub, installs everything and keeps <code>app.py</code> running on the internet.</td></tr>
+<tr><td>Deploy / build</td><td><b>Build</b> = install packages and prepare files. <b>Deploy</b> = build, then start the app so people can use it.</td></tr>
+<tr><td>Environment variable</td><td>A setting given to a program from outside its code, like <code>OPENAI_API_KEY</code>. Locally it's in <code>.env</code>; on Render you type it into the dashboard.</td></tr>
+<tr><td>API key</td><td>A password that lets your program use a paid service (OpenAI). Never share it or put it on GitHub.</td></tr>
+</table>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-before">13.2 Before you start: what you need</h3>
+<ul class="checklist">
+  <li><b>A GitHub account</b>: free at <a href="https://github.com/signup">github.com/signup</a>.</li>
+  <li><b>A Render account</b>: free at <a href="https://dashboard.render.com">dashboard.render.com</a>. Choose "Sign in with GitHub", which links the two for you.</li>
+  <li><b>An OpenAI API key</b>: from <a href="https://platform.openai.com/api-keys">platform.openai.com/api-keys</a>. Your OpenAI account needs some billing credit; every question costs a tiny amount.</li>
+  <li><b>VS Code</b>: free at <a href="https://code.visualstudio.com">code.visualstudio.com</a>. Install the <b>Python</b> extension from the Extensions panel (the four-squares icon on the left).</li>
+  <li><b>Git</b>: on a Mac, open any terminal and type <code>git --version</code>. If Git is missing, macOS offers to install it ("command line developer tools"): click <b>Install</b>. Or run <code>brew install git</code>. On Windows, install it from <a href="https://git-scm.com">git-scm.com</a>.</li>
+  <li><b>Python 3.12</b>: check with <code>python3 --version</code>.</li>
+  <li><b>Optional: a Hugging Face account</b> at <a href="https://huggingface.co">huggingface.co</a>, for a free token that makes Render's downloads more reliable (step 13.9).</li>
+</ul>
+
+<h4>Open the project in VS Code, and open its terminal</h4>
+<ol class="steps">
+  <li><b>File → Open Folder…</b> → pick the <code>rag_agent_simple</code> folder → <b>Open</b>. If VS Code asks "Do you trust the authors of the files in this folder?", click <b>Yes, I trust the authors</b> (it's your own code).</li>
+  <li><b>Terminal → New Terminal</b> (shortcut: <kbd>Control</kbd> + <kbd>`</kbd>). A terminal opens at the bottom of the window, already inside the project folder.</li>
+  <li>Check where you are. Type this and press <kbd>Enter</kbd>:
+<pre><code>pwd</code></pre>
+  It should end in <code>/rag_agent_simple</code>. Every command in this section is typed here.</li>
+</ol>
+<div class="callout"><b class="t">How to type a command</b>Copy the text from a dark box, paste it into the terminal, press <kbd>Enter</kbd>, and wait until the prompt (the line ending in <code>%</code> or <code>$</code>) comes back. Lines starting with <code>#</code> are comments: they explain, and you don't need to type them.</div>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-identity">13.3 Tell Git who you are (once per computer)</h3>
+<p>Every commit is signed with a name and an email. Use the <b>same email as your GitHub account</b>, so GitHub can link your commits to you.</p>
+<pre><code>git config --global user.name  <span class="s">"Your Name"</span>
+git config --global user.email <span class="s">"you@example.com"</span>
+git config --global init.defaultBranch main</code></pre>
+<p>Check it worked: <code>git config --global --list</code> shows your name and email. You never need to do this again on this computer.</p>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-connect">13.4 Connect GitHub to VS Code</h3>
+<p>Your computer needs permission to upload to <i>your</i> GitHub account. There are two ways to give it. Do <b>Way A</b>; add Way B only if you also want to use the <code>gh</code> commands from <code>deploy.md</code>.</p>
+<div class="grid2">
+<div class="card">
+<h4>Way A · Sign in inside VS Code (recommended)</h4>
+<ol>
+  <li>Click the <b>Accounts</b> icon (a person's outline) at the <b>bottom</b> of the left-hand icon bar.</li>
+  <li>Choose <b>Sign in with GitHub</b>. (If you don't see it, don't worry: VS Code will ask you automatically the first time you publish, in step 13.6.)</li>
+  <li>VS Code says <i>"The extension 'GitHub' wants to sign in using GitHub"</i> → <b>Allow</b>.</li>
+  <li>Your browser opens GitHub → log in → <b>Authorize Visual-Studio-Code</b>.</li>
+  <li>The browser asks to open VS Code → <b>Open</b>. You're connected: the Accounts icon now shows your GitHub username.</li>
+</ol>
+<p class="small">This also lets <code>git push</code> work in VS Code's built-in terminal: VS Code hands over your login when Git asks for it.</p>
+</div>
+<div class="card">
+<h4>Way B · The GitHub command-line tool</h4>
+<p>Install it once (Mac): <code>brew install gh</code>. Then:</p>
+<pre><code>gh auth login</code></pre>
+<p>Answer the questions with the arrow keys and <kbd>Enter</kbd>:</p>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td>Where do you use GitHub?</td><td>GitHub.com</td></tr>
+<tr><td>Preferred protocol?</td><td>HTTPS</td></tr>
+<tr><td>Authenticate Git with your GitHub credentials?</td><td>Yes</td></tr>
+<tr><td>How would you like to authenticate?</td><td>Login with a web browser</td></tr>
+</table>
+<p>It shows a code like <code>ABCD-1234</code> and opens GitHub: paste the code → <b>Authorize</b>. Check with <code>gh auth status</code>: it should say <i>"Logged in to github.com account &lt;your-username&gt;"</i>.</p>
+</div>
+</div>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-secrets">13.5 Keep your secrets off the internet</h3>
+<p>GitHub is a public-facing website. Your <code>.env</code> file holds your OpenAI key, and anyone who gets that key can spend your money. The <code>.gitignore</code> file tells Git to <b>never</b> save these:</p>
+<table>
+<tr><th>Never uploaded</th><th>Why</th></tr>
+<tr><td><code>.env</code></td><td>Your <b>OpenAI API key</b>. Secret.</td></tr>
+<tr><td><code>.venv/</code></td><td>Your installed Python packages: huge, and specific to your computer. Anyone can recreate it from <code>requirements.txt</code>.</td></tr>
+<tr><td><code>index/</code></td><td>The search index. It's rebuilt from <code>docs/</code> with <code>python ingest.py</code> (Render does this for you).</td></tr>
+<tr><td><code>.fastembed_cache/</code></td><td>The downloaded embedding model (about 65 MB). Downloaded again when needed.</td></tr>
+<tr><td><code>__pycache__/</code>, <code>.pytest_cache/</code></td><td>Temporary files Python makes by itself.</td></tr>
+<tr><td><code>chat_history.json</code></td><td>Your personal conversations with the terminal chatbot.</td></tr>
+</table>
+<p>Macs also sprinkle invisible <code>.DS_Store</code> files into folders. Add them to the list once:</p>
+<pre><code>echo <span class="s">".DS_Store"</span> &gt;&gt; .gitignore</code></pre>
+<p><code>.env.example</code> <b>is</b> uploaded on purpose: it's the empty template that shows other people which settings to fill in.</p>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-init">13.6 Create the repository and upload it to GitHub</h3>
+<p>Pick <b>one</b> of the two ways below. Both end in the same place: your project on GitHub.</p>
+
+<h4>Way A · With VS Code buttons (no commands)</h4>
+<ol class="steps">
+  <li>Click the <b>Source Control</b> icon on the left (it looks like three dots joined by lines; shortcut <kbd>Control</kbd> + <kbd>Shift</kbd> + <kbd>G</kbd>).</li>
+  <li>Click <b>Initialize Repository</b>. Git now looks after this folder. The panel lists every file as a new change (marked <b>U</b>, "untracked").</li>
+  <li><b>Safety check:</b> scroll the list. <code>.env</code>, <code>.venv</code> and <code>index</code> must <b>not</b> be there. (They're hidden because of <code>.gitignore</code>.) If <code>.env</code> is listed, stop and see the troubleshooting table in 13.13.</li>
+  <li>Type a message in the box at the top, e.g. <code>Initial commit: simple RAG agent</code>, and click <b>Commit</b>. If VS Code asks "There are no staged changes… stage all your changes and commit them directly?", click <b>Yes</b>. You've made your first snapshot.</li>
+  <li>Click <b>Publish Branch</b>. Choose <b>Publish to GitHub private repository</b> (only you can see it) or <b>public</b> (everyone can). Sign in if asked (13.4, Way A).</li>
+  <li>When VS Code says it's done, click <b>Open on GitHub</b>. Your files are online. 🎉</li>
+</ol>
+
+<h4>Way B · With terminal commands</h4>
+<ol class="steps">
+  <li><b>Turn the folder into a repository</b> (creates the hidden <code>.git</code> folder):
+<pre><code>git init</code></pre></li>
+  <li><b>Stage everything</b> (the <code>.</code> means "this whole folder"; <code>.gitignore</code> still applies):
+<pre><code>git add .</code></pre></li>
+  <li><b>Safety check</b> before saving the snapshot:
+<pre><code>git status
+git check-ignore -v .env</code></pre>
+  <code>git status</code> lists the files that will be saved: <code>main.py</code>, <code>rag.py</code>, <code>app.py</code>, <code>render.yaml</code>, <code>docs/…</code>, but <b>not</b> <code>.env</code>, <code>.venv/</code> or <code>index/</code>. The second command should print <code>.gitignore:1:.env	.env</code>, meaning "<code>.env</code> is ignored, by line 1 of <code>.gitignore</code>". If <code>.env</code> appears in <code>git status</code>, run <code>git rm --cached .env</code> and check again.</li>
+  <li><b>Save the snapshot</b> (commit) with a message:
+<pre><code>git commit -m <span class="s">"Initial commit: simple RAG agent"</span></code></pre></li>
+  <li><b>Create the repo on GitHub and upload</b>. Choose one:
+  <div style="display:grid; gap:12px; margin-top:8px; min-width:0">
+  <div class="card" style="min-width:0"><b>B1 · with <code>gh</code></b> (if you did 13.4 Way B). One command creates the GitHub repo, links it and pushes:
+<pre><code>gh repo create rag_agent_simple --private --source=. --remote=origin --push</code></pre>
+  <p class="small"><code>--private</code>: only you see it (use <code>--public</code> for everyone). <code>--source=.</code>: upload this folder. <code>--remote=origin</code>: link it under the nickname <code>origin</code>. <code>--push</code>: upload now.</p></div>
+  <div class="card" style="min-width:0"><b>B2 · with the GitHub website</b>
+  <ol>
+    <li>Open <a href="https://github.com/new">github.com/new</a>, name it <code>rag_agent_simple</code>, pick Private or Public.</li>
+    <li><b>Leave "Add a README", ".gitignore" and "license" unticked</b>, because your project already has these. Click <b>Create repository</b>.</li>
+    <li>Back in the terminal (replace <code>&lt;your-username&gt;</code>):</li>
+  </ol>
+<pre><code>git remote add origin https://github.com/&lt;your-username&gt;/rag_agent_simple.git
+git branch -M main
+git push -u origin main</code></pre>
+  <p class="small">Line 1 links your folder to the GitHub repo. Line 2 names your branch <code>main</code>. Line 3 uploads, and <code>-u</code> remembers the link so later you can type just <code>git push</code>.</p></div>
+  </div></li>
+</ol>
+<div class="callout green"><b class="t">Does the virtual environment need to be on or off for Git?</b>It doesn't matter. <code>(.venv)</code> only changes which <i>Python</i> runs; Git isn't a Python program. And <code>.venv/</code> is never uploaded, because it's in <code>.gitignore</code>.</div>
+<div class="callout amber"><b class="t">If Git asks for a password</b>Your normal GitHub password won't work here. Either sign in through VS Code (13.4 Way A) or <code>gh auth login</code> (Way B), then try again. As a last resort, create a "Personal access token (classic)" with the <code>repo</code> box ticked at <a href="https://github.com/settings/tokens">github.com/settings/tokens</a> and paste that as the password.</div>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-daily">13.7 Every change after that: save → commit → push</h3>
+<p>You only set things up once. From now on, each time you change something:</p>
+<div class="grid2">
+<div class="card"><h4>In VS Code</h4>
+<ol>
+  <li>Save your files (<kbd>Cmd</kbd> + <kbd>S</kbd>).</li>
+  <li>Source Control panel: changed files appear with an <b>M</b> (modified).</li>
+  <li>Type a message saying what you changed → <b>Commit</b>.</li>
+  <li>Click <b>Sync Changes</b> (this pushes to GitHub).</li>
+</ol></div>
+<div class="card"><h4>In the terminal</h4>
+<pre><code>git status               <span class="c"># what changed?</span>
+git add .                <span class="c"># stage it all</span>
+git commit -m <span class="s">"Describe the change"</span>
+git push                 <span class="c"># upload to GitHub</span></code></pre></div>
+</div>
+<p class="small">Good commit messages say <i>what</i> and <i>why</i> in a few words: "Add hotel policy PDF to docs", "Raise TOP_K to 6 for broader answers".</p>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-local">13.8 Try the web version on your computer first</h3>
+<p>Render will run <code>app.py</code>, the browser version of the chatbot. Make sure it works on your computer before putting it online.</p>
+<ol class="steps">
+  <li><b>Create the virtual environment</b> (first time only):
+<pre><code>python3 -m venv .venv</code></pre></li>
+  <li><b>Switch it on</b> (every time you open a new terminal). Afterwards the prompt starts with <code>(.venv)</code>:
+<pre><code>source .venv/bin/activate        <span class="c"># Windows: .venv\Scripts\activate</span></code></pre>
+  <span class="small">VS Code shortcut: <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> → <b>Python: Select Interpreter</b> → pick the one with <code>.venv</code>. New VS Code terminals then switch it on for you.</span></li>
+  <li><b>Install the packages</b> into it (first time, and whenever <code>requirements.txt</code> changes):
+<pre><code>pip install -r requirements.txt</code></pre></li>
+  <li><b>Add your key</b> (first time only): copy the template, then open <code>.env</code> in VS Code and paste your key after <code>OPENAI_API_KEY=</code>:
+<pre><code>cp .env.example .env</code></pre></li>
+  <li><b>Start the web app</b>:
+<pre><code>python -m streamlit run app.py</code></pre>
+  Open <a href="http://localhost:8501">http://localhost:8501</a> and ask <i>"What was the efficacy rate of T001?"</i>. You should get <b>78%</b> with a source. Press <kbd>Control</kbd> + <kbd>C</kbd> in the terminal to stop it.</li>
+</ol>
+<div class="callout amber"><b class="t">Why <code>python -m streamlit</code> and not just <code>streamlit</code>?</b>A computer can have several Pythons (for example, Anaconda's). A plain <code>streamlit</code> may start a <i>different</i> Python that doesn't have this project's packages, and you'd see <code>ModuleNotFoundError: No module named 'langchain_community'</code>. <code>python -m streamlit</code> always uses the same Python as <code>python</code>, which is the <code>.venv</code> one once it's switched on. Check with <code>which python</code>: it should end in <code>rag_agent_simple/.venv/bin/python</code>.</div>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-render">13.9 Put it on the internet with Render</h3>
+<p>Four small files tell Render what to do. They're already in the project:</p>
+<table>
+<tr><th>File</th><th>What it tells Render</th></tr>
+<tr><td><code>render.yaml</code></td><td>The recipe: how to install (<i>build</i>), how to start, and which settings to ask you for. Render calls this a <b>Blueprint</b>.</td></tr>
+<tr><td><code>.python-version</code></td><td>Use Python 3.12.8, the version this project was tested with.</td></tr>
+<tr><td><code>requirements.txt</code></td><td>Which packages to install (including <code>streamlit</code>).</td></tr>
+<tr><td><code>.streamlit/config.toml</code></td><td>Run Streamlit as a server (don't try to open a browser) and don't send usage statistics.</td></tr>
+</table>
+<p>What Render does with them, every time you push:</p>
+<div class="term"><span class="dim">1. copy your repo from GitHub</span>
+<span class="dim">2. build:</span>  pip install -r requirements.txt &amp;&amp; python ingest.py
+         <span class="dim">(install packages, download the embedding model, build index/ from docs/)</span>
+<span class="dim">3. start:</span>  streamlit run app.py --server.port $PORT --server.address 0.0.0.0
+<span class="dim">4. check</span> /_stcore/health <span class="dim">answers "ok", then send visitors to the new version</span></div>
+
+<h4>Create the service (once)</h4>
+<ol class="steps">
+  <li>Log in at <a href="https://dashboard.render.com">dashboard.render.com</a> (use <b>Sign in with GitHub</b>).</li>
+  <li>Click <b>New</b> → <b>Blueprint</b>.</li>
+  <li>If asked, <b>Connect GitHub</b>: choose <b>Only select repositories</b> → pick <code>rag_agent_simple</code> → <b>Install</b>. This lets Render read that one repo, nothing else.</li>
+  <li>Select the <code>rag_agent_simple</code> repo. Render finds <code>render.yaml</code> and shows one web service, <b>rag-agent-simple</b>.</li>
+  <li>Fill in the settings it asks for. Type or paste the values only, with <b>no quotes and no backticks</b>:
+  <table>
+  <tr><th>Setting</th><th>What to enter</th></tr>
+  <tr><td>OPENAI_API_KEY</td><td>Your OpenAI key (starts with <code>sk-</code>). The same one as in your <code>.env</code>.</td></tr>
+  <tr><td>APP_PASSWORD</td><td><b>Optional.</b> A password visitors must type before chatting. Leave empty for a fully public site.</td></tr>
+  <tr><td>HF_TOKEN</td><td><b>Optional, recommended.</b> A free Hugging Face token (see below).</td></tr>
+  </table></li>
+  <li>Click <b>Apply</b> (or <b>Deploy Blueprint</b>). The first build starts.</li>
+</ol>
+
+<div class="grid2">
+<div class="card"><h4>🔑 Getting a Hugging Face token (free, 2 minutes)</h4>
+<ol>
+  <li>Log in at <a href="https://huggingface.co">huggingface.co</a>.</li>
+  <li>Open <a href="https://huggingface.co/settings/tokens">huggingface.co/settings/tokens</a> → <b>Create new token</b>.</li>
+  <li>Type: <b>Read</b>. Name: anything (e.g. <code>render-rag-agent</code>) → <b>Create token</b>.</li>
+  <li>Copy it (starts with <code>hf_</code>) into Render's <b>HF_TOKEN</b>.</li>
+</ol>
+<p class="small">Why: the build downloads the embedding model from Hugging Face. Without a token it still works, but anonymous downloads get stricter limits, and Render's servers share internet addresses with many other apps, so a build can sometimes fail with <code>429 Too Many Requests</code>.</p></div>
+<div class="card"><h4>🔒 Should you set APP_PASSWORD?</h4>
+<p>Every question makes <b>two OpenAI calls, billed to your account</b>. With a public link and no password, anyone who finds the link can spend your credit.</p>
+<p>Set a password if you only want to share the app with specific people. Visitors then see a password box first.</p></div>
+</div>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-watch">13.10 Watch the first deploy</h3>
+<p>Open your service → <b>Logs</b>. The first build takes a few minutes. A good one looks like this:</p>
+<div class="term"><span class="dim">==&gt; Using Python version 3.12.8 via /opt/render/project/src/.python-version</span>
+<span class="dim">==&gt; Running build command 'pip install -r requirements.txt &amp;&amp; python ingest.py'...</span>
+[ingest] 4 document page(s) -&gt; 49 chunks
+[ingest] Loading the embedding model (downloads ~65 MB the very first time)...
+[ingest] Saved the index to /opt/render/project/src/index/
+<span class="dim">==&gt; Build successful 🎉</span>
+<span class="dim">==&gt; Deploying...</span>
+<span class="a">==&gt; Your service is live 🎉</span></div>
+<p>Your web address is at the top of the service page, like <code>https://rag-agent-simple.onrender.com</code> (Render adds a few letters if that name is taken). Open it, ask a question, and share the link.</p>
+<div class="callout"><b class="t">Lines that look scary but are harmless</b><code>DeprecationWarning: `langchain-community` is being sunset…</code> and <code>[notice] A new release of pip is available</code> are only notices. The build carries on. Look for <code>Build failed</code> or <code>Error</code> to know something actually went wrong.</div>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-update">13.11 Updating the live site</h3>
+<ul class="checklist">
+  <li><b>Changed the code?</b> Commit and push (13.7). <code>render.yaml</code> turns on <b>auto-deploy</b>, so Render rebuilds and updates the site in a few minutes. Nothing to click.</li>
+  <li><b>New documents?</b> Put the <code>.pdf</code> / <code>.txt</code> / <code>.md</code> files in <code>docs/</code>, commit, push. The build re-indexes them.</li>
+  <li><b>New key or password?</b> Render dashboard → your service → <b>Environment</b> → edit → <b>Save, rebuild, and deploy</b>. No push needed.</li>
+</ul>
+<p><b>Free plan, what to expect:</b> the site <b>falls asleep after 15 minutes</b> with no visitors. The next visit wakes it, which takes about a minute, and the first question then waits a little longer while the model loads. The free plan has 512 MB of memory; this app used about 370 MB in testing, so it fits, but adding many large documents could push it over. A paid plan removes the sleep and adds memory.</p>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-manual">13.12 Setting it up by hand instead (no Blueprint)</h3>
+<p>If you choose <b>New → Web Service</b> instead of Blueprint, Render won't read <code>render.yaml</code>, so you type the same things into its form. Pick the repo, choose language <b>Python 3</b> and instance type <b>Free</b>, then:</p>
+<div class="callout amber"><b class="t">Copy only the text inside the dark boxes: no backticks ( ` ), no quotes</b>Render runs these fields with bash, where backticks mean "run this, then run its <i>output</i> as another command". A Build Command wrapped in backticks installs everything and then fails with <code>bash: line 1: Collecting: command not found</code>.</div>
+<p><b>Build Command</b></p>
+<pre><code>pip install -r requirements.txt &amp;&amp; python ingest.py</code></pre>
+<p><b>Start Command</b></p>
+<pre><code>streamlit run app.py --server.port $PORT --server.address 0.0.0.0</code></pre>
+<p><b>Health Check Path</b> (under <b>Advanced</b>)</p>
+<pre><code>/_stcore/health</code></pre>
+<p><b>Environment Variables</b> (type values exactly, no quotes):</p>
+<table>
+<tr><th>Key</th><th>Value</th></tr>
+<tr><td>OPENAI_API_KEY</td><td>your OpenAI key (starts with sk-)</td></tr>
+<tr><td>OPENAI_MODEL</td><td>gpt-4.1-mini</td></tr>
+<tr><td>HF_HUB_VERBOSITY</td><td>error</td></tr>
+<tr><td>HF_TOKEN</td><td>optional: your Hugging Face token (starts with hf_)</td></tr>
+<tr><td>APP_PASSWORD</td><td>optional: a password for visitors</td></tr>
+</table>
+<p class="small">The Python version comes from <code>.python-version</code> in the repo, so you don't set it here.</p>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-trouble">13.13 When something goes wrong</h3>
+<p>Read the <b>first</b> red error in the terminal or Render log: later errors are usually knock-on effects of the first one.</p>
+<table>
+<tr><th>You see…</th><th>What it means</th><th>What to do</th></tr>
+<tr><td><code>fatal: not a git repository</code></td><td>Git isn't looking after this folder yet, or the terminal is in a different folder.</td><td>Check with <code>pwd</code>. Then run <code>git init</code> (13.6) before any other git command.</td></tr>
+<tr><td><code>.env</code> shows up in <code>git status</code> or in VS Code's change list</td><td>Your secret is about to be uploaded.</td><td>Run <code>git rm --cached .env</code>, make sure <code>.gitignore</code> has a line <code>.env</code>, check again.</td></tr>
+<tr><td>You already pushed <code>.env</code></td><td>Your key is on GitHub, and stays in its history even if you delete the file.</td><td><b>Revoke the key right away</b> at <a href="https://platform.openai.com/api-keys">platform.openai.com/api-keys</a> and make a new one. Then <code>git rm --cached .env</code>, commit, push.</td></tr>
+<tr><td><code>remote origin already exists</code></td><td>The folder is already linked to a GitHub repo.</td><td>Point it at the right one: <code>git remote set-url origin https://github.com/&lt;your-username&gt;/rag_agent_simple.git</code></td></tr>
+<tr><td><code>Repository not found</code></td><td>Wrong username or repo name, or you're signed in as someone else.</td><td>Check <code>git remote -v</code> and <code>gh auth status</code> (or the Accounts icon in VS Code).</td></tr>
+<tr><td><code>rejected … fetch first</code></td><td>GitHub has a file you don't (usually you ticked "Add a README").</td><td><code>git pull origin main --rebase</code>, then <code>git push</code>.</td></tr>
+<tr><td><code>Authentication failed</code> / asked for a password</td><td>Git doesn't have permission to use your account.</td><td>Sign in again (13.4). With <code>gh</code>: <code>gh auth login</code>, then <code>gh auth setup-git</code>.</td></tr>
+<tr><td><code>ModuleNotFoundError: No module named 'langchain_community'</code> when running the app locally</td><td>A Python without the project's packages started the app.</td><td><code>source .venv/bin/activate</code>, <code>pip install -r requirements.txt</code>, then <code>python -m streamlit run app.py</code> (13.8).</td></tr>
+<tr><td>Render: <code>bash: line 1: Collecting: command not found</code></td><td>The Build Command was saved with backticks around it.</td><td>Service → <b>Settings</b> → <b>Build Command</b> → remove the backticks (check the Start Command too) → <b>Save</b> → <b>Manual Deploy</b> → <b>Deploy latest commit</b>.</td></tr>
+<tr><td>Render: <code>Warning: You are sending unauthenticated requests to the HF Hub…</code></td><td>Only a warning; the build continues.</td><td>Add <b>HF_TOKEN</b> (13.9) and <b>HF_HUB_VERBOSITY</b> = <code>error</code> under <b>Environment</b>, then redeploy.</td></tr>
+<tr><td>Render: <code>429 Too Many Requests</code> from huggingface.co</td><td>Hugging Face limited the anonymous download.</td><td>Add <b>HF_TOKEN</b> (13.9) and redeploy.</td></tr>
+<tr><td>Render: <code>Out of memory</code> or the app keeps restarting</td><td>The free plan's 512 MB isn't enough (usually many or large documents).</td><td>Use fewer or smaller documents, or move to a paid plan with more memory.</td></tr>
+<tr><td>Website sidebar says <i>Offline mode (no OPENAI_API_KEY set)</i></td><td>Render doesn't have your key, or it's misspelled.</td><td>Fix it under <b>Environment</b> → <b>Save, rebuild, and deploy</b>.</td></tr>
+<tr><td>Answers say the AI couldn't be reached, then show passages</td><td>Usually the OpenAI account is out of credit, or the key is wrong.</td><td>Turn on <b>Show debug notes</b> in the sidebar to see the exact error. Check billing at platform.openai.com.</td></tr>
+<tr><td>The site takes a minute to open</td><td>It was asleep (free plan).</td><td>Normal. Wait, or upgrade the plan.</td></tr>
+</table>
+
+<!-- ---------------------------------------------------------------- -->
+<h3 id="d-clone">13.14 Getting it running on another computer</h3>
+<p>Because everything is on GitHub, you (or a friend) can set it up anywhere. <b>Clone</b> means "download a repo with its full history":</p>
+<pre><code>git clone https://github.com/&lt;your-username&gt;/rag_agent_simple.git
+cd rag_agent_simple
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env               <span class="c"># then paste your OpenAI key into .env</span>
+python ingest.py                   <span class="c"># rebuild index/ (it isn't on GitHub)</span>
+python main.py                     <span class="c"># chat in the terminal…</span>
+python -m streamlit run app.py     <span class="c"># …or in the browser at http://localhost:8501</span></code></pre>
+<p class="small">In VS Code you can also clone without commands: <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> → <b>Git: Clone</b> → <b>Clone from GitHub</b> → pick the repo → choose a folder.</p>
+
+<h3>The whole journey on one card</h3>
+<ul class="checklist">
+  <li><b>Once per computer:</b> install VS Code, Git, Python · <code>git config</code> your name and email · sign in to GitHub in VS Code.</li>
+  <li><b>Once per project:</b> check <code>.gitignore</code> · <b>Initialize Repository</b> / <code>git init</code> · first commit · <b>Publish Branch</b> / <code>gh repo create</code>.</li>
+  <li><b>Once on Render:</b> New → Blueprint → pick the repo → paste <code>OPENAI_API_KEY</code> (plus optional <code>HF_TOKEN</code>, <code>APP_PASSWORD</code>) → Apply.</li>
+  <li><b>Every change, forever after:</b> save → commit → push. Render updates the site by itself.</li>
+</ul>
 </section>
 
 </main>
@@ -1680,6 +2270,37 @@ pip install -r requirements.txt</code></pre></li>
   input.addEventListener("input", run);
   document.querySelectorAll(".examples button").forEach(b => b.addEventListener("click", () => { input.value = b.dataset.v; run(); }));
   run();
+})();
+</script>
+
+<script>
+// ---- Page polish: reading-progress bar + highlight the sidebar link of the section on screen ----
+(() => {
+  const bar = document.createElement("div");
+  bar.id = "progress";
+  document.body.prepend(bar);
+  const onScroll = () => {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.width = (max > 0 ? (scrollY / max) * 100 : 0) + "%";
+  };
+  addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  const links = [...document.querySelectorAll("nav.toc a[href^='#']")];
+  const byId = new Map(links.map(a => [a.getAttribute("href").slice(1), a]));
+  const targets = [...byId.keys()].map(id => document.getElementById(id)).filter(Boolean);
+  const visible = new Set();
+  const update = () => {
+    // the visible target nearest the top of the screen wins
+    const top = targets.filter(t => visible.has(t)).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+    if (!top) return;
+    links.forEach(a => a.classList.toggle("active", a === byId.get(top.id)));
+  };
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(e => e.isIntersecting ? visible.add(e.target) : visible.delete(e.target));
+    update();
+  }, { rootMargin: "-10% 0px -70% 0px" });
+  targets.forEach(t => io.observe(t));
 })();
 </script>
 </body>
