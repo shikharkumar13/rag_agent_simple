@@ -1,0 +1,14 @@
+# Simple RAG Agent: Amazon Bedrock + ChromaDB edition (Python 3.12)
+# Install:  pip install -r requirements-bedrock.txt
+# No openai, faiss-cpu, fastembed or langchain-community needed in this edition.
+
+boto3>=1.40                    # the AWS SDK for Python: Bedrock, S3 (tested with 1.44)
+chromadb>=1.0                  # the vector database (tested with 1.5.9)
+langchain-text-splitters>=0.3  # RecursiveCharacterTextSplitter, same as before
+pypdf>=5.0                     # reads text out of PDF files
+python-dotenv>=1.0             # loads settings from .env
+streamlit>=1.40                # the web page (app.py)
+fastapi>=0.115                 # the HTTP API (api.py) (tested with 0.167)
+uvicorn>=0.30                  # the server that runs api.py
+
+pytest>=8.0                    # only needed to run the tests

@@ -12,12 +12,22 @@ Commands while chatting:  /clear  (forget the conversation)   quit  (exit)
 import config
 import memory
 import safety
-from ingest import build_index, docs_changed_since_index, get_embeddings, index_exists
-from rag import answer_question, get_index
+if config.LLM_PROVIDER == "bedrock":      # LLM_PROVIDER=bedrock in .env
+    if config.VECTOR_STORE == "pgvector":     # VECTOR_STORE=pgvector: Aurora PostgreSQL (section C)
+        from ingest_pgvector import build_index, docs_changed_since_index, get_embeddings, index_exists
+    else:
+        from ingest_chroma import build_index, docs_changed_since_index, get_embeddings, index_exists
+    from rag_bedrock import answer_question, get_index
+else:
+    from ingest import build_index, docs_changed_since_index, get_embeddings, index_exists
+    from rag import answer_question, get_index
 
 
 def print_banner():
-    if config.USE_AI:
+    if config.USE_AI and config.LLM_PROVIDER == "bedrock":
+        store = "Aurora pgvector" if config.VECTOR_STORE == "pgvector" else "ChromaDB"
+        mode = f"AI mode (Amazon Bedrock: {config.CHAT_MODEL_ID}, vectors in {store})"
+    elif config.USE_AI:
         mode = f"AI mode (OpenAI: {config.OPENAI_MODEL})"
     elif config.OFFLINE_MODE:
         mode = "Offline mode (OFFLINE_MODE=true): answers are the matching passages"

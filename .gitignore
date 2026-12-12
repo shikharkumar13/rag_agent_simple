@@ -7,3 +7,4 @@ chat_history.tmp
 .fastembed_cache/
 .pytest_cache/
 .DS_Store
+chroma_db/

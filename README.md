@@ -49,6 +49,40 @@ No API key? It still works: it runs in **offline mode** and answers with the mat
 | `eval.py` | Measures search quality on `eval_questions.json` (no key needed): `python eval.py` |
 | `docs/` | Sample files: a trial report (PDF), a short biography, and a fictional company handbook |
 
+## Amazon Bedrock + ChromaDB edition
+
+The same chatbot can run on AWS: ChromaDB stores the vectors, Amazon Titan Text Embeddings V2
+makes them, and Claude on Amazon Bedrock writes the answers. No API key is needed: it uses your
+AWS credentials (or an IAM role on AWS). **Open `explain_bedrock.html` for the full step-by-step
+guide**, from IAM setup to Knowledge Bases, Lambda, EC2 and cleanup.
+
+```bash
+pip install -r requirements-bedrock.txt
+cat env-bedrock.example >> .env      # then edit: set LLM_PROVIDER=bedrock, your model ID, AWS_PROFILE
+python ingest_chroma.py              # docs/ -> chunks -> Titan vectors -> chroma_db/
+python eval_bedrock.py               # pick CHROMA_MIN_SCORE for Titan's scores
+python main.py                       # or: python -m streamlit run app.py
+uvicorn api:app --port 8000          # HTTP API: POST /ask
+```
+
+| File | What it does |
+|---|---|
+| `bedrock_client.py` | The only file that calls Bedrock: `embed_text()` (Titan V2) and `ask_ai()` (Converse API) |
+| `ingest_chroma.py` | Load → split → embed with Bedrock → store in ChromaDB (`--from-s3`, `--scores "question"`) |
+| `rag_bedrock.py` | `rag.py` with ChromaDB search and Bedrock answers; same pipeline and self-critique |
+| `eval_bedrock.py` | Calibrates `CHROMA_MIN_SCORE` for Titan embeddings |
+| `api.py` | FastAPI HTTP API in front of the pipeline (`POST /ask`, `GET /health`) |
+| `lambda_function.py` | AWS Lambda handler that answers from a Bedrock Knowledge Base (RetrieveAndGenerate) |
+| `ingest_pgvector.py` | Path C: the same ingestion, storing vectors in Aurora PostgreSQL + pgvector via the RDS Data API |
+| `pgvector_setup.sql` | Path C: run once as the database admin (pgvector extension, `rag.chunks` table, HNSW index, `rag_app` user) |
+
+`LLM_PROVIDER=bedrock` in `.env` switches `main.py` and `app.py` to these files; leave it unset
+to keep the original OpenAI + FAISS version.
+
+**Path C (optional):** set `VECTOR_STORE=pgvector` plus `PG_CLUSTER_ARN`, `PG_SECRET_ARN` and
+`PG_DATABASE` to keep the vectors in Amazon Aurora PostgreSQL instead of `chroma_db/`. Run
+`pgvector_setup.sql` once, then `python ingest_pgvector.py`. Section C of `explain_bedrock.html` walks through it.
+
 ## Useful commands
 
 ```bash

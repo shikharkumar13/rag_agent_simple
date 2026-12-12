@@ -29,8 +29,15 @@ st.set_page_config(page_title="Simple RAG Agent", page_icon="📄")
 try:
     import config
     import safety
-    from ingest import build_index, docs_changed_since_index, get_embeddings, index_exists
-    from rag import answer_question, get_index
+    if config.LLM_PROVIDER == "bedrock":
+        if config.VECTOR_STORE == "pgvector":   # VECTOR_STORE=pgvector: Aurora PostgreSQL (section C)
+            from ingest_pgvector import build_index, docs_changed_since_index, get_embeddings, index_exists
+        else:
+            from ingest_chroma import build_index, docs_changed_since_index, get_embeddings, index_exists
+        from rag_bedrock import answer_question, get_index
+    else:
+        from ingest import build_index, docs_changed_since_index, get_embeddings, index_exists
+        from rag import answer_question, get_index
 except ModuleNotFoundError as error:
     st.error(
         f"**Missing package: `{error.name}`.**\n\n"
@@ -136,7 +143,10 @@ def main():
     st.session_state.setdefault("messages", [])
 
     with st.sidebar:
-        if config.USE_AI:
+        if config.USE_AI and config.LLM_PROVIDER == "bedrock":
+            store = "Aurora pgvector" if config.VECTOR_STORE == "pgvector" else "ChromaDB"
+            st.success(f"AI mode: Amazon Bedrock ({config.CHAT_MODEL_ID}), vectors in {store}")
+        elif config.USE_AI:
             st.success(f"AI mode: OpenAI ({config.OPENAI_MODEL})")
         elif config.OFFLINE_MODE:
             st.warning("Offline mode (OFFLINE_MODE=true): answers are the matching passages.")

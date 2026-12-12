@@ -1,0 +1,33 @@
+# ---- Amazon Bedrock + ChromaDB edition: add these lines to your .env ----
+LLM_PROVIDER=bedrock
+AWS_REGION=us-east-1
+
+# On your laptop only: the AWS CLI profile from section 6.
+# Do NOT set this on EC2: there the instance's IAM role is used automatically.
+AWS_PROFILE=rag
+
+# The chat model (an inference-profile ID) and the embedding model
+BEDROCK_CHAT_MODEL=us.anthropic.claude-sonnet-4-6
+BEDROCK_EMBED_MODEL=amazon.titan-embed-text-v2:0
+
+# Similarity cut-off for Titan vectors: calibrate with  python eval_bedrock.py
+CHROMA_MIN_SCORE=0.30
+
+# Which vector database: chroma (default, a local folder) or pgvector (Aurora PostgreSQL, section C)
+VECTOR_STORE=chroma
+# Only for VECTOR_STORE=pgvector:
+PG_CLUSTER_ARN=arn:aws:rds:us-east-1:ACCOUNT_ID:cluster:rag-pg
+PG_SECRET_ARN=arn:aws:secretsmanager:us-east-1:ACCOUNT_ID:secret:rag-pg-app-XXXXXX
+PG_DATABASE=postgres
+
+# Optional: S3 bucket that holds the documents (python ingest_chroma.py --from-s3)
+DOCS_BUCKET=rag-docs-ACCOUNT_ID
+DOCS_PREFIX=docs/
+
+# Optional: a Bedrock Guardrail (section 13)
+BEDROCK_GUARDRAIL_ID=
+BEDROCK_GUARDRAIL_VERSION=1
+
+# Optional: passwords for the web app and the HTTP API
+APP_PASSWORD=
+RAG_API_KEY=
