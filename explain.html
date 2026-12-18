@@ -4,317 +4,215 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Simple RAG Agent — A Beginner's Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
   /* ------------------------------------------------------------------ palette
-     Soft pastels with calm, readable accents. Every colour used on the page
-     (and in the diagrams) comes from these variables. */
+     Same system as the "Evaluating generative AI models" article: white page,
+     one blue for structure, red for danger, a tonal blue scale (t1-t5) for
+     fills. Green, amber and violet stay only where a diagram or demo uses
+     them to mean something (captions refer to them by name). */
   :root {
-    --bg: #f6f7fb; --panel: #ffffff; --ink: #1f2430; --muted: #5d6475; --line: #e3e6ee;
-    --accent: #3d6fd6; --accent-soft: #e8effc;
-    --green: #1e8763; --green-soft: #e2f4ec;
-    --amber: #a86b0c; --amber-soft: #fcf2e0;
-    --red: #bf4a40; --red-soft: #fcebe9;
-    --violet: #7056c4; --violet-soft: #efeafb;
-    --teal: #128083; --teal-soft: #e0f3f2;
-    --pink: #b84d80; --pink-soft: #fbe9f1;
-    --code-bg: #1e2333; --code-ink: #e4e7f0; --code-kw: #c7b2ff; --code-str: #a8e0b4; --code-com: #8f99b2;
-    --radius: 12px;
-    --shadow: 0 1px 2px rgba(31, 36, 48, .04), 0 4px 14px rgba(31, 36, 48, .05);
-    --sec: var(--accent); --sec-soft: var(--accent-soft);   /* the current section's colour */
-    --round: ui-rounded, "SF Pro Rounded", "Nunito", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color-scheme: light dark;
+    --bg: light-dark(#ffffff, #0f1217); --ink: light-dark(#10131a, #e7eaf0); --mute: light-dark(#4b5462, #a5adba);
+    --line: light-dark(#d8dee7, #2a313d); --soft: light-dark(#f1f5f9, #161b23); --code: light-dark(#f4f6f9, #151a22);
+    --blue: light-dark(#0b4f8a, #86b8ea); --red: light-dark(#c1121f, #ff6f6f);
+    --t1: light-dark(#edf2f8, #121a25); --t2: light-dark(#dbe6f1, #152234); --t3: light-dark(#bed1e6, #1a2e48);
+    --t4: light-dark(#8db0d5, #244a76); --t5: light-dark(#0b4f8a, #76abe2); --on5: light-dark(#ffffff, #0f1217);
+    /* older names the page body and the demos still use */
+    --panel: var(--bg); --muted: var(--mute);
+    --accent: var(--blue); --accent-soft: var(--t1);
+    --green: light-dark(#1d6b4f, #7fcfa9); --green-soft: light-dark(#e6f2ec, #13241d);
+    --amber: light-dark(#94600a, #e6b866); --amber-soft: light-dark(#f8efdf, #2a2316);
+    --red-soft: light-dark(#fbe9ea, #2a1719);
+    --violet: light-dark(#5b45a8, #b3a0f0); --violet-soft: light-dark(#eeeafa, #221d36);
+    --teal: var(--blue); --teal-soft: var(--t1); --pink: var(--red); --pink-soft: var(--red-soft);
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --serif: Literata, Georgia, serif;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #13151c; --panel: #1a1d26; --ink: #e6e8ee; --muted: #9ba2b4; --line: #2a2e3a;
-      --accent: #86a6f4; --accent-soft: #212a42;
-      --green: #6fd3a6; --green-soft: #18302a;
-      --amber: #eebd68; --amber-soft: #352c1b;
-      --red: #f0948b; --red-soft: #372222;
-      --violet: #b9a2f5; --violet-soft: #2a2440;
-      --teal: #6fd0cf; --teal-soft: #163133;
-      --pink: #ee9cc3; --pink-soft: #36202c;
-      --code-bg: #0f1118;
-      --shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 4px 14px rgba(0, 0, 0, .2);
-    }
-  }
-
-  /* One soft colour per section: headings, step numbers, table headers and
-     cards inside a section all pick it up. Code sections use the same colour
-     as their file in the "which file uses which" diagram. */
-  #what, #glossary                 { --sec: var(--accent); --sec-soft: var(--accent-soft); }
-  #picture, #practices, #deploy    { --sec: var(--teal);   --sec-soft: var(--teal-soft); }
-  #tour, #compare                  { --sec: var(--violet); --sec-soft: var(--violet-soft); }
-  #ideas, #limits                  { --sec: var(--amber);  --sec-soft: var(--amber-soft); }
-  #journey, #run                   { --sec: var(--green);  --sec-soft: var(--green-soft); }
-  #measure, #exercises             { --sec: var(--pink);   --sec-soft: var(--pink-soft); }
-  #c-config, #c-prompts            { --sec: var(--muted);  --sec-soft: var(--accent-soft); }
-  #c-ingest, #c-tests              { --sec: var(--green);  --sec-soft: var(--green-soft); }
-  #c-rag                           { --sec: var(--amber);  --sec-soft: var(--amber-soft); }
-  #c-safety                        { --sec: var(--red);    --sec-soft: var(--red-soft); }
-  #c-memory                        { --sec: var(--violet); --sec-soft: var(--violet-soft); }
-  #c-main                          { --sec: var(--accent); --sec-soft: var(--accent-soft); }
-  #c-app                           { --sec: var(--teal);   --sec-soft: var(--teal-soft); }
+  :root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
 
   /* ------------------------------------------------------------------ base */
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0; color: var(--ink);
-    font: 16px/1.68 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background:
-      radial-gradient(900px 520px at 100% -10%, var(--teal-soft), transparent 70%),
-      radial-gradient(800px 480px at -10% 30%, var(--violet-soft), transparent 70%),
-      radial-gradient(900px 600px at 110% 85%, var(--pink-soft), transparent 70%),
-      var(--bg);
-    background-attachment: fixed;
-  }
-  ::selection { background: var(--accent-soft); color: var(--ink); }
-  [id] { scroll-margin-top: 18px; }
-
-  /* Thin reading-progress bar at the very top (added by the script at the end). */
-  #progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; z-index: 10;
-    background: linear-gradient(90deg, var(--teal), var(--accent), var(--violet), var(--pink));
-    border-radius: 0 3px 3px 0; transition: width .1s linear; }
-
-  /* ------------------------------------------------------------------ layout + sidebar */
-  .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); max-width: 1240px; margin: 0 auto; }
-  nav.toc {
-    position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto;
-    padding: 28px 16px 40px 20px; font-size: 14px;
-    background: color-mix(in srgb, var(--panel) 72%, transparent);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    border-right: 1px solid var(--line);
-  }
-  nav.toc .brand { font: 700 16px var(--round); margin: 0 8px 16px; display: flex; align-items: center; gap: 6px; }
-  nav.toc a {
-    display: block; color: var(--muted); text-decoration: none; padding: 4px 10px; margin: 1px 0;
-    border-radius: 8px; border-left: 3px solid transparent; transition: background .15s, color .15s;
-  }
-  nav.toc a:hover { color: var(--ink); background: var(--accent-soft); }
-  nav.toc a.active { color: var(--accent); background: var(--accent-soft); border-left-color: var(--accent); font-weight: 600; }
-  nav.toc .grp { margin: 18px 10px 4px; font: 700 11px var(--round); text-transform: uppercase; letter-spacing: .09em; }
-  /* the brand line is the 1st div, so the four group labels are divs 2-5 */
-  nav.toc .grp:nth-of-type(2) { color: var(--accent); }
-  nav.toc .grp:nth-of-type(3) { color: var(--green); }
-  nav.toc .grp:nth-of-type(4) { color: var(--pink); }
-  nav.toc .grp:nth-of-type(5) { color: var(--teal); }
-  nav.toc a.sub { padding-left: 22px; font-size: 13.5px; }
-  main { padding: 36px 52px 120px; min-width: 0; }
-  @media (max-width: 900px) {
-    .layout { grid-template-columns: 1fr; }
-    nav.toc { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
-    main { padding: 24px 16px 80px; }
-  }
+  * { box-sizing: border-box; min-width: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.65 var(--serif); overflow-x: clip; }
+  ::selection { background: var(--t3); }
+  h1, h2, h3, h4 { font-weight: 600; line-height: 1.1; margin: 0 0 .5em; }
+  h2 { font-size: clamp(30px, 4.4vw, 44px); margin-top: .2em; }
+  h3 { font-size: 22px; line-height: 1.25; margin-top: 1.8em; }
+  h4 { font-size: 18px; line-height: 1.3; margin: 1.4em 0 .3em; }
+  h2 code { font-size: .72em; }
+  p, li { max-width: 70ch; } li { margin: 5px 0; }
+  p { margin: 0 0 1em; }
+  a { color: var(--blue); } b, strong { font-weight: 700; }
+  code { font: 14.5px/1.55 var(--mono); overflow-wrap: anywhere; }
+  .small { font-size: 14.5px; color: var(--mute); }
+  .lead { font-size: 19px; color: var(--mute); }
+  hr { display: none; }
+  #progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; z-index: 10; background: var(--blue); }
 
   /* ------------------------------------------------------------------ hero */
-  header.hero {
-    padding: 30px 34px 26px; margin-bottom: 34px; border-radius: 22px; border: 1px solid var(--line);
-    background:
-      radial-gradient(520px 260px at 0% 0%, var(--teal-soft), transparent 75%),
-      radial-gradient(520px 300px at 100% 100%, var(--violet-soft), transparent 75%),
-      linear-gradient(135deg, var(--accent-soft), var(--panel) 55%, var(--pink-soft));
-    box-shadow: var(--shadow);
-  }
-  .kicker { display: inline-block; color: var(--teal); background: var(--panel); border: 1px solid var(--line);
-    font: 700 12px var(--round); letter-spacing: .08em; text-transform: uppercase; padding: 4px 12px; border-radius: 999px; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+  .hero { padding: 40px 0 34px; border-bottom: 1px solid var(--line); }
+  .hero .wrap { display: grid; gap: 32px; align-items: center; }
+  @media (min-width: 900px) { .hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .kicker { color: var(--blue); font-weight: 600; margin: 0 0 10px; }
+  .hero h1 { font-size: clamp(38px, 6vw, 56px); line-height: 1.05; }
+  .hero .lead { margin: 0 0 18px; }
+  .pill { display: inline-block; font-size: 14px; padding: 3px 11px; border-radius: 999px; background: var(--soft); margin: 0 4px 6px 0; }
+  .board { background: var(--t5); color: var(--on5); border-radius: 14px; padding: 22px; }
+  .board .lbl { font-size: 14.5px; margin: 0 0 14px; }
+  .board .q { font-size: 20px; font-weight: 600; line-height: 1.3; margin: 18px 0 0; }
+  .board .q:first-of-type { margin-top: 0; }
+  .ans { background: var(--bg); color: var(--ink); border-radius: 10px; padding: 14px 16px; margin-top: 10px; }
+  .ans p { margin: 0 0 10px; font-size: 16.5px; line-height: 1.45; }
+  .mk { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14.5px; font-weight: 600; }
+  .mk .y { color: var(--blue); } .mk .n { color: var(--red); }
 
-  /* ------------------------------------------------------------------ type */
-  h1, h2, h3, h4 { font-family: var(--round); letter-spacing: -.01em; }
-  h1 { font-size: 40px; line-height: 1.15; margin: 14px 0 12px; }
-  h2 { font-size: 28px; margin: 68px 0 12px; padding-top: 6px; }
-  h2::before { content: ""; display: inline-block; width: 8px; height: .95em; margin-right: 14px; vertical-align: -.1em;
-    border-radius: 6px; background: var(--sec); box-shadow: 0 0 0 4px var(--sec-soft); }
-  h3 { font-size: 20px; margin: 34px 0 8px; }
-  h4 { font-size: 16.5px; margin: 20px 0 6px; }
-  p { margin: 10px 0; }
-  .lead { font-size: 18.5px; color: var(--muted); max-width: 780px; }
-  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
-  a:hover { color: var(--violet); }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em;
-    background: var(--sec-soft); padding: 1px 6px; border-radius: 6px; }
-  h2 code { font-size: .8em; }
-  .small { font-size: 13.5px; color: var(--muted); }
-  hr { border: 0; height: 1px; margin: 48px 0;
-    background: linear-gradient(90deg, transparent, var(--teal), var(--violet), var(--pink), transparent); opacity: .45; }
+  /* ------------------------------------------------------------------ section nav */
+  .nav { border-bottom: 1px solid var(--line); background: var(--bg); z-index: 5; }
+  @media (min-width: 900px) { .nav { position: sticky; top: 0; } }
+  .nav .scroll { display: flex; gap: 6px; padding: 10px 0; white-space: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .nav a { flex: none; padding: 8px 12px; border-radius: 999px; text-decoration: none; color: var(--ink); font-size: 15px; background: var(--soft); }
+  .nav a:hover, .nav a:focus-visible { background: var(--t2); outline: 2px solid var(--blue); outline-offset: 1px; }
+  .nav a.active { background: var(--t5); color: var(--on5); }
+
+  /* ------------------------------------------------------------------ sections */
+  main section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+  main section > * { max-width: 900px; }
+  main section:last-of-type { border-bottom: 0; }
+  .part { color: var(--blue); font-weight: 600; margin: 0 0 6px; font-size: 16px; }
+  .section-box { padding: 44px 0; }
+  .section-box h3:first-child { margin-top: 0; }
+  .file-tag { display: inline-block; font: 600 14px var(--mono); color: var(--blue); margin-bottom: 4px; }
+  #code { padding-bottom: 8px; border-bottom: 0; }
 
   /* ------------------------------------------------------------------ code */
-  pre { background: var(--code-bg); color: var(--code-ink); padding: 15px 18px; border-radius: var(--radius);
-    overflow-x: auto; font: 13.2px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 12px 0;
-    border: 1px solid rgba(255, 255, 255, .05); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
-  pre code { background: none; padding: 0; font-size: inherit; color: inherit; border-radius: 0; }
-  pre .c { color: var(--code-com); font-style: italic; }
-  pre .k { color: var(--code-kw); }
-  pre .s { color: var(--code-str); }
-  kbd { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel); border: 1px solid var(--line);
-    border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+  pre { margin: 0; background: var(--code); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px 18px; overflow-x: auto; font: 14px/1.55 var(--mono); }
+  pre code { font-size: inherit; overflow-wrap: normal; }
+  pre .c { color: var(--mute); font-style: italic; }
+  pre .k { color: var(--blue); font-weight: 600; }
+  pre .s { color: var(--green); }
+  .cb { position: relative; margin: 18px 0; }
+  .explain .cb, .card .cb, figure .cb { margin: 4px 0 0; }
+  .cb .copy { position: absolute; top: 8px; right: 8px; font: 600 13px var(--serif); color: var(--blue); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; min-height: 32px; padding: 3px 12px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+  .cb:hover .copy, .cb .copy:focus-visible { opacity: 1; }
+  .cb .copy:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  @media (hover: none) { .cb .copy { opacity: 1; } }
+  kbd { font: 600 13px var(--mono); background: var(--soft); border: 1px solid var(--line); border-bottom-width: 2px;
+    border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
 
-  /* ------------------------------------------------------------------ callouts, cards, pills */
-  .file-tag { display: inline-block; font: 600 12.5px ui-monospace, Menlo, monospace; background: var(--sec-soft); color: var(--sec);
-    padding: 3px 10px; border-radius: 8px; margin-bottom: 6px; }
-  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 13px 18px;
-    border-radius: 4px var(--radius) var(--radius) 4px; margin: 16px 0; }
-  .callout.green { border-color: var(--green); background: var(--green-soft); }
-  .callout.amber { border-color: var(--amber); background: var(--amber-soft); }
-  .callout.violet { border-color: var(--violet); background: var(--violet-soft); }
-  .callout b.t { display: block; margin-bottom: 3px; font-family: var(--round); }
-  .callout code { background: color-mix(in srgb, var(--panel) 65%, transparent); }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  /* ------------------------------------------------------------------ callouts + cards */
+  .callout { background: var(--soft); border-radius: 10px; padding: 16px 20px; margin: 22px 0; }
+  .callout b.t { display: block; margin-bottom: 4px; }
+  .callout.green { background: var(--t1); }
+  .callout.violet { background: var(--t1); }
+  .callout.amber { background: var(--bg); border: 1px solid var(--line); }
+  .callout.amber b.t { color: var(--red); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 22px 0; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 22px 0; }
   @media (max-width: 760px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
-  .card { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--sec); border-radius: var(--radius);
-    padding: 14px 18px; box-shadow: var(--shadow); transition: transform .15s, box-shadow .15s; }
-  .card:hover { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(31, 36, 48, .05), 0 10px 24px rgba(31, 36, 48, .07); }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
   .card h4 { margin-top: 0; }
+  .card p:last-child { margin-bottom: 0; }
   .emoji { font-size: 22px; }
-  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 11px; border-radius: 999px;
-    background: var(--accent-soft); color: var(--accent); margin: 0 4px 6px 0; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-  .hero .pill:nth-of-type(6n+2) { background: var(--teal-soft); color: var(--teal); }
-  .hero .pill:nth-of-type(6n+3) { background: var(--violet-soft); color: var(--violet); }
-  .hero .pill:nth-of-type(6n+4) { background: var(--green-soft); color: var(--green); }
-  .hero .pill:nth-of-type(6n+5) { background: var(--amber-soft); color: var(--amber); }
-  .hero .pill:nth-of-type(6n)   { background: var(--pink-soft); color: var(--pink); }
 
   /* ------------------------------------------------------------------ tables */
-  table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 14px 0; font-size: 14.5px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
-  th, td { text-align: left; padding: 9px 13px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  tr:last-child td { border-bottom: 0; }
-  th { background: var(--sec-soft); font-weight: 650; font-family: var(--round); }
-  tr:nth-child(even) td { background: color-mix(in srgb, var(--sec-soft) 35%, transparent); }
+  table { border-collapse: collapse; width: 100%; margin: 20px 0; font-size: 15.5px; line-height: 1.5; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; background: var(--soft); }
 
-  /* ------------------------------------------------------------------ code-reading sections */
-  .section-box { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--sec);
-    border-radius: 18px; padding: 8px 26px 20px; margin: 26px 0; box-shadow: var(--shadow); }
+  /* ------------------------------------------------------------------ code-reading layout */
   .explain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 16px 0 6px; }
-  .explain pre.verbatim { font-size: 12.5px; margin-top: 4px; }
-  .src { display: inline-block; font: 600 12px ui-sans-serif, system-ui, sans-serif; color: var(--sec);
-    background: var(--sec-soft); padding: 2px 10px; border-radius: 999px; margin-top: 12px; justify-self: start; }
-  .explain b.w { color: var(--accent); }
+  .src { justify-self: start; font-size: 14px; color: var(--mute); margin-top: 14px; }
+  .explain b.w { color: var(--blue); }
 
   /* ------------------------------------------------------------------ diagrams */
-  figure { margin: 20px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; box-shadow: var(--shadow); }
-  figcaption { font-size: 13.5px; color: var(--muted); margin-top: 10px; }
+  figure { margin: 28px 0; }
+  figcaption { font-size: 14.5px; color: var(--mute); margin-top: 8px; max-width: 70ch; }
   svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
-  svg text { fill: var(--ink); font-family: ui-sans-serif, system-ui, sans-serif; }
-  svg .muted { fill: var(--muted); }
-  svg .box { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
-  svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+  svg text { fill: var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }  /* diagram labels were sized for a sans face */
+  svg .muted { fill: var(--mute); }
+  svg .box { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+  svg .box-a { fill: var(--t1); stroke: var(--t5); stroke-width: 2; }
   svg .box-g { fill: var(--green-soft); stroke: var(--green); stroke-width: 1.5; }
   svg .box-y { fill: var(--amber-soft); stroke: var(--amber); stroke-width: 1.5; }
-  svg .box-r { fill: var(--red-soft); stroke: var(--red); stroke-width: 1.5; }
+  svg .box-r { fill: var(--bg); stroke: var(--red); stroke-width: 2; }
   svg .box-v { fill: var(--violet-soft); stroke: var(--violet); stroke-width: 1.5; }
-  svg .arrow { stroke: var(--muted); stroke-width: 1.8; fill: none; }
+  svg .arrow { stroke: var(--ink); stroke-width: 1.8; fill: none; }
   svg .axis { stroke: var(--line); stroke-width: 1.5; }
 
   /* ------------------------------------------------------------------ steps + checklist */
-  .steps { counter-reset: s; list-style: none; padding: 0; margin: 14px 0; }
-  .steps > li { counter-increment: s; position: relative; padding: 13px 18px 13px 60px; border: 1px solid var(--line);
-    background: var(--panel); border-radius: var(--radius); margin-bottom: 10px; box-shadow: var(--shadow); }
-  .steps > li::before { content: counter(s); position: absolute; left: 15px; top: 12px; width: 30px; height: 30px; border-radius: 50%;
-    background: var(--sec-soft); color: var(--sec); border: 1.5px solid var(--sec);
-    font: 700 14px var(--round); display: grid; place-items: center; }
-  .where { font: 600 12px ui-monospace, Menlo, monospace; color: var(--violet); }
-  .checklist { list-style: none; padding: 0; }
-  .checklist li { padding: 11px 16px 11px 46px; position: relative; border: 1px solid var(--line); background: var(--panel);
-    border-radius: var(--radius); margin-bottom: 8px; box-shadow: var(--shadow); }
-  .checklist li::before { content: "✓"; position: absolute; left: 15px; top: 11px; width: 20px; height: 20px; border-radius: 50%;
-    background: var(--green-soft); color: var(--green); font-weight: 700; display: grid; place-items: center; font-size: 12px; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 18px 0; border-top: 1px solid var(--line); }
+  .steps > li { counter-increment: s; position: relative; padding: 14px 0 14px 52px; margin: 0; border-bottom: 1px solid var(--line); max-width: none; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 13px; width: 32px; height: 32px; border-radius: 50%;
+    background: var(--t5); color: var(--on5); font-weight: 600; font-size: 15px; display: grid; place-items: center; }
+  .where { font: 600 13.5px var(--mono); color: var(--blue); }
+  .checklist { list-style: none; padding: 0; border-top: 1px solid var(--line); }
+  .checklist li { position: relative; padding: 12px 0 12px 34px; margin: 0; border-bottom: 1px solid var(--line); max-width: none; }
+  .checklist li::before { content: "✓"; position: absolute; left: 4px; top: 12px; color: var(--blue); font-weight: 700; }
 
   /* ------------------------------------------------------------------ folder tree + terminal */
-  .tree { font: 14px/1.7 ui-monospace, Menlo, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-    padding: 16px 20px; overflow-x: auto; white-space: pre; box-shadow: var(--shadow); }
-  .tree .d { color: var(--muted); }
-  .tree .n { color: var(--sec); font-weight: 600; }
-  .term { background: var(--code-bg); color: var(--code-ink); border-radius: var(--radius); padding: 15px 18px;
-    font: 13px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; border: 1px solid rgba(255, 255, 255, .05); }
-  .term .u { color: #9cbcff; } .term .a { color: #a8e0b4; } .term .dim { color: #8f99b2; } .term .warn { color: #f2c07a; }
+  .tree { font: 14px/1.7 var(--mono); background: var(--code); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px 18px; overflow-x: auto; white-space: pre; }
+  .tree .d { color: var(--mute); } .tree .n { color: var(--blue); font-weight: 600; }
+  .term { background: var(--t2); color: var(--ink); border-radius: 10px; padding: 14px 18px; font: 14px/1.6 var(--mono); white-space: pre-wrap; }
+  .term .u { color: var(--blue); font-weight: 600; } .term .a { font-weight: 600; } .term .dim { color: var(--mute); } .term .warn { color: var(--red); }
 
   /* ------------------------------------------------------------------ interactive demos */
-  .playground { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--sec); border-radius: 16px;
-    padding: 18px; margin: 18px 0; box-shadow: var(--shadow); }
-  .playground input[type=text] { width: 100%; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px;
-    background: var(--bg); color: var(--ink); font-size: 15px; transition: border-color .15s, box-shadow .15s; }
-  .playground input[type=text]:focus { outline: none; border-color: var(--sec); box-shadow: 0 0 0 3px var(--sec-soft); }
-  .playground input[type=range] { accent-color: var(--sec); }
-  .playground label { font-size: 14px; display: inline-flex; gap: 8px; align-items: center; margin-right: 18px; }
-  .examples button { margin: 8px 6px 0 0; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px;
-    padding: 4px 12px; cursor: pointer; font-size: 13px; transition: all .15s; }
-  .examples button:hover { border-color: var(--sec); color: var(--sec); background: var(--sec-soft); }
-  .trace { margin-top: 12px; font-size: 14px; }
-  .trace div { padding: 7px 11px; border-radius: 8px; margin: 4px 0; }
-  .trace .ok { background: var(--green-soft); } .trace .bad { background: var(--red-soft); } .trace .chg { background: var(--amber-soft); } .trace .skip { opacity: .45; }
+  .playground { border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 22px 0; }
+  .playground input[type=text] { width: 100%; padding: 11px 14px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--ink); font: 16px var(--serif); }
+  .playground input[type=text]:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .playground input[type=range] { accent-color: var(--blue); }
+  .playground label { font-size: 15px; display: inline-flex; gap: 8px; align-items: center; margin-right: 18px; }
+  .examples button { margin: 8px 6px 0 0; border: 0; background: var(--soft); color: var(--ink); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer; font: 14px var(--serif); }
+  .examples button:hover, .examples button:focus-visible { background: var(--t2); outline: 2px solid var(--blue); outline-offset: 1px; }
+  .trace { margin-top: 12px; font-size: 15px; }
+  .trace div { padding: 7px 12px; border-radius: 8px; margin: 4px 0; }
+  .trace .ok { background: var(--t1); } .trace .bad { background: var(--red-soft); } .trace .chg { background: var(--amber-soft); } .trace .skip { opacity: .5; }
   .final { margin-top: 10px; font-weight: 600; }
   .chunks { display: grid; gap: 8px; margin-top: 12px; }
-  .chunk { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font: 13px/1.6 ui-monospace, Menlo, monospace; background: var(--bg); }
-  .chunk .meta { font: 600 11px ui-sans-serif, system-ui; color: var(--muted); margin-bottom: 2px; }
+  .chunk { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 13.5px/1.6 var(--mono); background: var(--code); }
+  .chunk .meta { font: 600 12.5px var(--serif); color: var(--mute); margin-bottom: 2px; }
   .chunk mark { background: var(--violet-soft); color: var(--violet); outline: 1.5px dashed var(--violet); border-radius: 2px; }
 
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .card, nav.toc a, #progress { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
-<div class="layout">
-
-<nav class="toc">
-  <div class="brand">🌱 Simple RAG Agent</div>
-  <div class="grp">Understand</div>
-  <a href="#what">1. What is RAG?</a>
-  <a href="#picture">2. The whole system</a>
-  <a href="#tour">3. Folder tour</a>
-  <a href="#ideas">4. Key ideas</a>
-  <a class="sub" href="#i-chunks">Chunks (try it)</a>
-  <a class="sub" href="#i-embed">Embeddings</a>
-  <a class="sub" href="#i-sim">Similarity</a>
-  <a class="sub" href="#i-score">The score cut-off</a>
-  <a class="sub" href="#i-prompt">Prompts</a>
-  <a href="#journey">5. One question, step by step</a>
-  <div class="grp">Read the code</div>
-  <a class="sub" href="#c-config">config.py</a>
-  <a class="sub" href="#c-prompts">prompts.py</a>
-  <a class="sub" href="#c-ingest">ingest.py</a>
-  <a class="sub" href="#c-rag">rag.py</a>
-  <a class="sub" href="#c-safety">safety.py (try it)</a>
-  <a class="sub" href="#c-memory">memory.py</a>
-  <a class="sub" href="#c-main">main.py</a>
-  <a class="sub" href="#c-app">app.py (web)</a>
-  <a class="sub" href="#c-tests">test_basics.py</a>
-  <div class="grp">Go further</div>
-  <a href="#measure">6. Measure it (eval.py)</a>
-  <a href="#practices">7. Best practices</a>
-  <a href="#compare">8. Simple vs full version</a>
-  <a href="#run">9. Run it</a>
-  <a href="#limits">10. Honest limitations</a>
-  <a href="#exercises">11. Exercises</a>
-  <a href="#glossary">12. Glossary</a>
-  <div class="grp">Share it</div>
-  <a href="#deploy">13. Put it online</a>
-  <a class="sub" href="#d-words">Words you'll meet</a>
-  <a class="sub" href="#d-before">Before you start</a>
-  <a class="sub" href="#d-connect">Connect GitHub to VS Code</a>
-  <a class="sub" href="#d-secrets">Keep secrets safe</a>
-  <a class="sub" href="#d-init">Create &amp; upload the repo</a>
-  <a class="sub" href="#d-daily">Save → commit → push</a>
-  <a class="sub" href="#d-local">Try the web app locally</a>
-  <a class="sub" href="#d-render">Deploy on Render</a>
-  <a class="sub" href="#d-watch">Watch the first deploy</a>
-  <a class="sub" href="#d-update">Updating the site</a>
-  <a class="sub" href="#d-manual">Set up by hand</a>
-  <a class="sub" href="#d-trouble">When something goes wrong</a>
-  <a class="sub" href="#d-clone">Another computer</a>
-</nav>
-
-<main>
-
 <header class="hero">
-  <div class="kicker">Beginner's guide · rag_agent_simple</div>
+<div class="wrap">
+<div>
+  <p class="kicker">Beginner's guide · rag_agent_simple</p>
   <h1>Build a chatbot that reads your documents, in plain Python</h1>
   <p class="lead">This folder is a simplified version of <code>RAG_AGENT_CODE</code>. It has the same essential ideas (chunking, embeddings, retrieval, generation, self-critique, guardrails, memory and offline mode) in about 520 lines of code (plus plenty of comments), built from plain Python plus two well-known LangChain building blocks (the <code>RecursiveCharacterTextSplitter</code> and the <code>FAISS</code> vector store), with no LangChain chains and no LangGraph. You can chat with it in the terminal (<code>main.py</code>) or in your browser (<code>app.py</code>, a small <b>Streamlit</b> web page), and put the web version online for free (<a href="#deploy">section 13</a>). This page explains every piece with pictures, real examples and two things you can try in the page.</p>
   <span class="pill">Python 3.12</span><span class="pill">OpenAI</span><span class="pill">FastEmbed</span><span class="pill">LangChain splitter</span><span class="pill">FAISS</span><span class="pill">pypdf</span><span class="pill">Streamlit</span><span class="pill">pytest</span><span class="pill">Render</span>
+</div>
+<div class="board" role="img" aria-label="Two real questions from this project. The trial question is found in the documents, cited and checked. The France question finds nothing above the cut-off, so the bot says so and makes no AI call.">
+  <p class="lbl">Two real questions, asked of the files in docs/: a trial report, a biography and a company handbook.</p>
+  <p class="q">"What was the efficacy rate of clinical trial T001?"</p>
+  <div class="ans"><p>The efficacy rate of clinical trial T001 was 78% [1].</p><div class="mk"><span class="y">✓ Found (score 0.79)</span><span class="y">✓ Cited: report, page 1</span><span class="y">✓ Self-check 10/10</span></div></div>
+  <p class="q">"What is the capital of France?"</p>
+  <div class="ans"><p>I could not find anything about that in the documents.</p><div class="mk"><span class="n">✗ Nothing above 0.55</span><span class="y">✓ No AI call, no cost</span><span class="y">✓ Nothing made up</span></div></div>
+</div>
+</div>
 </header>
+
+<nav class="nav" aria-label="Sections"><div class="wrap"><div class="scroll">
+<a href="#what">What is RAG</a><a href="#picture">The system</a><a href="#tour">Folder tour</a><a href="#ideas">Key ideas</a><a href="#journey">One question</a><a href="#code">Read the code</a><a href="#measure">Measure it</a><a href="#practices">Best practices</a><a href="#compare">Simple vs full</a><a href="#run">Run it</a><a href="#limits">Limitations</a><a href="#exercises">Exercises</a><a href="#glossary">Glossary</a><a href="#deploy">Put it online</a>
+</div></div></nav>
+
+<main class="wrap">
 
 <!-- ===================================================================== -->
 <section id="what">
-<h2>1. What is RAG?</h2>
+<p class="part">Section 1</p>
+<h2>What is RAG?</h2>
 <p><b>RAG = Retrieval-Augmented Generation</b>: first <b>retrieve</b> (look up) the relevant parts of your documents, then let the AI <b>generate</b> an answer from them.</p>
 <div class="grid2">
   <div class="card"><div class="emoji">📝❌</div><h4>Without RAG: a closed-book exam</h4>
@@ -327,7 +225,8 @@
 
 <!-- ===================================================================== -->
 <section id="picture">
-<h2>2. The whole system in one picture</h2>
+<p class="part">Section 2</p>
+<h2>The whole system in one picture</h2>
 <p>There are two phases, like a library. First you <b>catalogue the books</b> (once). Then you <b>answer visitors' questions</b> using the catalogue (every time).</p>
 <figure>
 <svg viewBox="0 0 920 360" role="img" aria-label="Two phases of the RAG agent">
@@ -359,7 +258,8 @@
 
 <!-- ===================================================================== -->
 <section id="tour">
-<h2>3. Folder tour, and the order to read it in</h2>
+<p class="part">Section 3</p>
+<h2>Folder tour, and the order to read it in</h2>
 <div class="tree"><span class="n">rag_agent_simple/</span>
 ├── <b>config.py</b>        <span class="d">① every setting in one place</span>
 ├── <b>prompts.py</b>       <span class="d">② every piece of text sent to the AI</span>
@@ -407,7 +307,8 @@
 
 <!-- ===================================================================== -->
 <section id="ideas">
-<h2>4. The key ideas, simply</h2>
+<p class="part">Section 4</p>
+<h2>The key ideas, simply</h2>
 
 <h3 id="i-chunks">4.1 Chunks: cut documents into bite-size pieces 🍕</h3>
 <p>Searching works best on small pieces, and we only want to send the AI the relevant bits. So each document is cut into <b>chunks</b> of at most <b>500 characters</b>, by LangChain's <code>RecursiveCharacterTextSplitter</code>. Two ideas make the cuts smart:</p>
@@ -509,7 +410,8 @@ question·B = 0.8×0.0 + 0.6×1.0 = <b>0.60</b></code></pre>
 
 <!-- ===================================================================== -->
 <section id="journey">
-<h2>5. One question, step by step</h2>
+<p class="part">Section 5</p>
+<h2>One question, step by step</h2>
 <p>This is a <b>real session</b> recorded while testing this project in AI mode. The <span style="color:var(--muted)">[debug]</span> lines are printed on purpose so you can see what's happening inside.</p>
 <div class="term"><span class="u">You:</span> What was the efficacy rate of clinical trial T001?
 
@@ -554,11 +456,11 @@ question·B = 0.8×0.0 + 0.6×1.0 = <b>0.60</b></code></pre>
 </ol>
 </section>
 
-<hr>
-
-<!-- ===================================================================== -->
-<h2 style="margin-top:20px">Reading the code, file by file</h2>
+<section id="code">
+<p class="part">Read the code</p>
+<h2>Reading the code, file by file</h2>
 <p class="lead">Each section shows the important code, then explains <b class="w" style="color:var(--accent)">what</b> it does and <b style="color:var(--green)">why</b> it's written that way. The files are short, so open them side by side with this page.</p>
+</section>
 
 <!-- ============================ config ============================ -->
 <section id="c-config" class="section-box">
@@ -1573,7 +1475,8 @@ PII_PATTERNS = [
 
 <!-- ===================================================================== -->
 <section id="measure">
-<h2>6. Measure, don't guess: <code>eval.py</code></h2>
+<p class="part">Section 6</p>
+<h2>Measure, don't guess: <code>eval.py</code></h2>
 <p>Asking a few questions and eyeballing the answers feels like testing, but it isn't. You'll remember the answers that looked fine and miss the ones that quietly broke. <code>eval.py</code> turns "does search work?" into a <b>number you can compare</b> before and after every change.</p>
 
 <h4>How it works</h4>
@@ -1662,7 +1565,8 @@ PII_PATTERNS = [
 
 <!-- ===================================================================== -->
 <section id="practices">
-<h2>7. Best practices in this project</h2>
+<p class="part">Section 7</p>
+<h2>Best practices in this project</h2>
 <p>Ideas you can take to any project, and where to find each one here:</p>
 <ul class="checklist">
   <li><b>Configuration in one place, secrets in <code>.env</code>, never in git.</b> <span class="small">config.py, .env.example, .gitignore</span></li>
@@ -1692,7 +1596,8 @@ PII_PATTERNS = [
 
 <!-- ===================================================================== -->
 <section id="compare">
-<h2>8. Simple version vs the full <code>RAG_AGENT_CODE</code></h2>
+<p class="part">Section 8</p>
+<h2>Simple version vs the full <code>RAG_AGENT_CODE</code></h2>
 <p>Once this folder makes sense, the full project will feel familiar: it's the same pipeline with production tools swapped in.</p>
 <table>
 <tr><th>Idea</th><th>This simple version</th><th>Full version (RAG_AGENT_CODE)</th><th>Why the full version uses it</th></tr>
@@ -1716,7 +1621,8 @@ PII_PATTERNS = [
 
 <!-- ===================================================================== -->
 <section id="run">
-<h2>9. Run it</h2>
+<p class="part">Section 9</p>
+<h2>Run it</h2>
 <ol class="steps">
   <li><b>Install</b> (once)
 <pre><code>cd rag_agent_simple
@@ -1742,7 +1648,8 @@ pip install -r requirements.txt</code></pre></li>
 
 <!-- ===================================================================== -->
 <section id="limits">
-<h2>10. Honest limitations</h2>
+<p class="part">Section 10</p>
+<h2>Honest limitations</h2>
 <div class="callout amber"><b class="t">Broad questions get narrow answers</b>"What is this document about?" scores 0.61 and passes, but only because the handbook's first lines say "This handbook explains how we work…". The answer then describes the handbook and ignores the other two files. RAG fetches a few <i>pieces</i>, never the whole collection, so "summarise everything" questions are a weak spot. Ask something concrete instead.</div>
 <div class="callout amber"><b class="t">Spotting follow-ups by keyword is a guess</b>"What about the side effects?" is a follow-up with no <i>it/he/they</i>, so it is searched on its own (here that still works, because the docs contain only one trial). "Is it the capital of France?" contains "it", so it does drag in the old topic; the prompt's "not found" rule is then the second line of defence. Query rewriting by the AI (see exercises) handles both, for the price of an extra call.</div>
 <div class="callout amber"><b class="t">Keyword guardrails are blunt</b>They catch common tricks, not clever ones. Real systems add a classifier model or a dedicated library. The point here is to show <i>where</i> safety checks go.</div>
@@ -1754,7 +1661,8 @@ pip install -r requirements.txt</code></pre></li>
 
 <!-- ===================================================================== -->
 <section id="exercises">
-<h2>11. Exercises: learn by changing things</h2>
+<p class="part">Section 11</p>
+<h2>Exercises: learn by changing things</h2>
 <div class="grid2">
   <div class="card"><h4>🟢 Easy</h4>
   <ol>
@@ -1786,7 +1694,8 @@ pip install -r requirements.txt</code></pre></li>
 
 <!-- ===================================================================== -->
 <section id="glossary">
-<h2>12. Glossary</h2>
+<p class="part">Section 12</p>
+<h2>Glossary</h2>
 <table>
 <tr><th>Word</th><th>Meaning</th><th>Where</th></tr>
 <tr><td>RAG</td><td>Look up relevant text first, then let the AI answer from it.</td><td>everywhere</td></tr>
@@ -1829,7 +1738,8 @@ pip install -r requirements.txt</code></pre></li>
 
 <!-- ===================================================================== -->
 <section id="deploy">
-<h2>13. Put it online: VS Code → GitHub → Render</h2>
+<p class="part">Section 13</p>
+<h2>Put it online: VS Code → GitHub → Render</h2>
 <p class="lead">So far the chatbot only runs on your own computer. This section takes you, one small step at a time, from "a folder on my laptop" to "a web page anyone with the link can open". No experience with Git, GitHub or servers is assumed. The same steps are in <code>deploy.md</code> in plain text, for copying commands.</p>
 
 <figure>
@@ -2165,7 +2075,6 @@ python -m streamlit run app.py     <span class="c"># …or in the browser at htt
 </section>
 
 </main>
-</div>
 
 <script>
 // ---- Chunk demo: a JavaScript port of LangChain's RecursiveCharacterTextSplitter,
@@ -2274,7 +2183,7 @@ python -m streamlit run app.py     <span class="c"># …or in the browser at htt
 </script>
 
 <script>
-// ---- Page polish: reading-progress bar + highlight the sidebar link of the section on screen ----
+// ---- Page polish: reading-progress bar, highlight the nav pill of the section on screen, copy buttons ----
 (() => {
   const bar = document.createElement("div");
   bar.id = "progress";
@@ -2286,21 +2195,46 @@ python -m streamlit run app.py     <span class="c"># …or in the browser at htt
   addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
-  const links = [...document.querySelectorAll("nav.toc a[href^='#']")];
+  const strip = document.querySelector(".nav .scroll");
+  const links = [...strip.querySelectorAll("a[href^='#']")];
   const byId = new Map(links.map(a => [a.getAttribute("href").slice(1), a]));
-  const targets = [...byId.keys()].map(id => document.getElementById(id)).filter(Boolean);
+  // every top-level section (and the code files) maps to one pill
+  const owner = new Map();
+  document.querySelectorAll("main > section[id]").forEach(s => {
+    if (byId.has(s.id)) owner.set(s, s.id);
+    else if (s.id.startsWith("c-")) owner.set(s, "code");
+  });
   const visible = new Set();
+  let current = null;
   const update = () => {
-    // the visible target nearest the top of the screen wins
-    const top = targets.filter(t => visible.has(t)).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
-    if (!top) return;
-    links.forEach(a => a.classList.toggle("active", a === byId.get(top.id)));
+    const top = [...visible].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+    const id = top && owner.get(top);
+    if (!id || id === current) return;
+    current = id;
+    links.forEach(a => a.classList.toggle("active", a === byId.get(id)));
+    const a = byId.get(id);
+    strip.scrollTo({ left: a.offsetLeft - strip.offsetLeft - 20, behavior: "smooth" });
   };
   const io = new IntersectionObserver(entries => {
     entries.forEach(e => e.isIntersecting ? visible.add(e.target) : visible.delete(e.target));
     update();
-  }, { rootMargin: "-10% 0px -70% 0px" });
-  targets.forEach(t => io.observe(t));
+  }, { rootMargin: "-15% 0px -65% 0px" });
+  owner.forEach((_, s) => io.observe(s));
+
+  for (const pre of document.querySelectorAll("main pre")) {
+    const box = document.createElement("div");
+    box.className = "cb";
+    pre.replaceWith(box);
+    box.append(pre);
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    box.append(b);
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(pre.innerText); b.textContent = "Copied"; }
+      catch { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Selected"; }
+      setTimeout(() => (b.textContent = "Copy"), 1600);
+    });
+  }
 })();
 </script>
 </body>
