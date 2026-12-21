@@ -46,7 +46,7 @@ No API key? It still works: it runs in **offline mode** and answers with the mat
 | `memory.py` | Remembers the conversation in `chat_history.json` |
 | `main.py` | The terminal chat loop that ties it all together |
 | `test_basics.py` | 25 tests, no API key or internet needed: `pytest -q` |
-| `eval.py` | Measures search quality on `eval_questions.json` (no key needed): `python eval.py` |
+| `eval.py` | Scores the whole pipeline with RAGAS (context precision/recall, faithfulness, answer relevance) on `eval_questions.json`. Needs the API key and `pip install -r requirements-eval.txt`: `python eval.py` |
 | `docs/` | Sample files: a trial report (PDF), a short biography, and a fictional company handbook |
 
 ## Useful commands
@@ -55,7 +55,8 @@ No API key? It still works: it runs in **offline mode** and answers with the mat
 python ingest.py                                  # rebuild the index by hand (main.py also does it when docs/ change)
 python ingest.py --scores "when was Reagan born"  # every chunk's similarity score for one question
 pytest -q                                         # run the tests
-python eval.py                                    # score search quality (re-run after changing settings or docs/)
+pip install -r requirements-eval.txt              # once, before the first eval (installs ragas)
+python eval.py                                    # RAGAS scores (costs a few cents; re-run after changing settings or docs/)
 ```
 
 While chatting: `/clear` forgets the conversation, `quit` exits.

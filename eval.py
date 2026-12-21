@@ -1,99 +1,140 @@
 """
-Measure how well retrieval works, instead of guessing.
+Measure the whole RAG pipeline with RAGAS, instead of guessing.
 
-    python eval.py
+    pip install -r requirements-eval.txt     (once: installs ragas)
+    python eval.py        (needs OPENAI_API_KEY: every question costs about 10 small AI calls)
 
-Every question in eval_questions.json goes through the real retrieve() and is
-graded:
-  - an on-topic question ("expect": "25 days of paid annual leave") passes if a
-    passage containing that text is among the results;
-  - an off-topic question ("expect": null) passes if NOTHING is found.
+Every question in eval_questions.json goes through the real pipeline: retrieve()
+finds the passages and answer_question() writes the answer. Then a second AI,
+the "judge", gives four scores from 0 (bad) to 1 (perfect):
 
-Only retrieval is tested, so no API key is needed. That is also the part to
-test first: if the right passage is never retrieved, even the best AI cannot
-answer correctly.
+    context precision   are the passages we found useful, and the useful ones ranked first?   (search)
+    context recall      do the passages hold everything the reference answer says?            (search)
+    faithfulness        is every claim in the answer backed by the passages? low = made up    (writing)
+    answer relevance    does the answer actually address the question?                        (writing)
+
+The search scores need a "reference": the right answer, written by a person, for
+that question. Off-topic questions ("reference": null) have no right passages to
+score, so for those we only check that the bot found nothing and said so.
 
 The tuning loop:
-  1. run it and note the scores
+  1. run it and note the averages
   2. change ONE setting in config.py (MIN_SCORE, TOP_K, CHUNK_SIZE...)
      (after changing CHUNK_SIZE or CHUNK_OVERLAP, rebuild: python ingest.py)
   3. run it again and keep the change only if the numbers got better
 """
 
+import asyncio
+import importlib.util
 import json
+import os
+import sys
+
+from openai import AsyncOpenAI
 
 import config
 import rag
-from ingest import embed_query
 
 QUESTIONS_FILE = config.HERE / "eval_questions.json"
+METRICS = ["context precision", "context recall", "faithfulness", "answer relevance"]
+LOW_SCORE = 0.5   # rows with any score below this are marked, so you know where to look
 
 
-def grade(case, passages):
-    """Did retrieval do the right thing? Returns (passed, rank).
+def make_judges():
+    """The four RAGAS metrics, each backed by the judge model."""
+    # ragas is imported here, not at the top, so this file (and its test) also
+    # works when only requirements.txt is installed, as on Render.
+    os.environ.setdefault("RAGAS_DO_NOT_TRACK", "true")   # stop ragas sending usage data
+    from ragas.embeddings.base import embedding_factory
+    from ragas.llms import llm_factory
+    from ragas.metrics.collections import AnswerRelevancy, ContextPrecision, ContextRecall, Faithfulness
 
-    rank = position (1 = first) of the passage containing the expected text,
-    or None if there is no such passage.
-    """
-    if case["expect"] is None:   # off-topic: the right answer is "nothing found"
-        return not passages, None
-    expected = case["expect"].lower()
-    for rank, passage in enumerate(passages, start=1):
-        if expected in passage["text"].lower():
-            return True, rank
-    return False, None
+    client = AsyncOpenAI(api_key=config.OPENAI_API_KEY)
+    llm = llm_factory(config.EVAL_MODEL, client=client)
+    # Answer relevance asks the judge to guess the question from the answer, then
+    # compares the guesses with the real question using embeddings.
+    embeddings = embedding_factory("openai", model=config.EVAL_EMBEDDING_MODEL, client=client)
+    return {
+        "context precision": ContextPrecision(llm=llm),
+        "context recall": ContextRecall(llm=llm),
+        "faithfulness": Faithfulness(llm=llm),
+        "answer relevance": AnswerRelevancy(llm=llm, embeddings=embeddings),
+    }
 
 
-def best_score(question):
-    """The score of the single closest chunk, ignoring MIN_SCORE."""
-    [(_, score)] = rag.get_index().similarity_search_with_score_by_vector(embed_query(question), k=1)
-    return float(score)
+async def score_answer(judges, question, reference, contexts, answer):
+    """All four scores for one answer. Returns {metric name: score, or None if the judge failed}."""
+    # The four metrics don't depend on each other, so gather() runs them at the same time.
+    # return_exceptions=True: one failed metric becomes None instead of stopping the whole run.
+    results = await asyncio.gather(
+        judges["context precision"].ascore(user_input=question, reference=reference, retrieved_contexts=contexts),
+        judges["context recall"].ascore(user_input=question, reference=reference, retrieved_contexts=contexts),
+        judges["faithfulness"].ascore(user_input=question, response=answer, retrieved_contexts=contexts),
+        judges["answer relevance"].ascore(user_input=question, response=answer),
+        return_exceptions=True,
+    )
+    return {name: None if isinstance(r, Exception) else r.value for name, r in zip(METRICS, results)}
 
 
-def run_eval(cases):
-    """Grade every case. Returns one result dict per case."""
+async def run_eval(cases):
+    """Send every question through the pipeline and score it. Returns one result dict per case."""
+    judges = make_judges()
     results = []
-    for case in cases:
-        passages = rag.retrieve(case["question"], history=[])
-        passed, rank = grade(case, passages)
-        results.append({**case, "passed": passed, "rank": rank, "best": best_score(case["question"])})
+    for n, case in enumerate(cases, start=1):
+        print(f"\r[eval] question {n}/{len(cases)}", end="", flush=True)
+        passages = rag.retrieve(case["question"], history=[])          # what the AI will be shown
+        answer = rag.answer_question(case["question"], history=[])["answer"]
+
+        if case["reference"] is None:                                  # off-topic: "found nothing" is right
+            results.append({**case, "passed": not passages})
+        elif not passages:                                             # on-topic, but search found nothing
+            results.append({**case, "scores": dict.fromkeys(METRICS, 0.0)})
+        else:
+            contexts = [p["text"] for p in passages]
+            scores = await score_answer(judges, case["question"], case["reference"], contexts, answer)
+            results.append({**case, "scores": scores})
+    print()
     return results
 
 
+def averages(results):
+    """The mean of each metric over the on-topic questions, skipping any the judge failed on."""
+    means = {}
+    for name in METRICS:
+        values = [r["scores"][name] for r in results if "scores" in r and r["scores"][name] is not None]
+        means[name] = sum(values) / len(values) if values else None
+    return means
+
+
 def print_report(results):
-    on_topic = [r for r in results if r["expect"] is not None]
-    off_topic = [r for r in results if r["expect"] is None]
+    on_topic = [r for r in results if "scores" in r]
+    off_topic = [r for r in results if "passed" in r]
+    show = lambda v: " -- " if v is None else f"{v:.2f}"
 
-    print(f"\n      best  rank  question   (TOP_K={config.TOP_K}, MIN_SCORE={config.MIN_SCORE}, "
-          f"CHUNK_SIZE={config.CHUNK_SIZE})")
-    for r in results:
-        verdict = "PASS" if r["passed"] else "FAIL"
-        rank = f"#{r['rank']}" if r["rank"] else "-"
-        why = ""
-        if not r["passed"]:
-            why = f'   <- expected "{r["expect"]}"' if r["expect"] else "   <- off-topic, but passages were found"
-        print(f"{verdict}  {r['best']:.2f}  {rank:>4}  {r['question']}{why}")
+    print(f"\n precision recall faithful relevance  question   "
+          f"(TOP_K={config.TOP_K}, MIN_SCORE={config.MIN_SCORE}, CHUNK_SIZE={config.CHUNK_SIZE}, judge={config.EVAL_MODEL})")
+    for r in on_topic:
+        values = [r["scores"][name] for name in METRICS]
+        # round() first, so a 0.4999 that prints as "0.50" isn't flagged as below 0.5
+        flag = "   <- look at this one" if any(v is not None and round(v, 2) < LOW_SCORE for v in values) else ""
+        print("    " + "     ".join(show(v) for v in values) + f"     {r['question']}{flag}")
 
-    found = sum(r["passed"] for r in on_topic)
-    first = sum(r["rank"] == 1 for r in on_topic)
+    means = averages(results)
+    print(f"\nAverages over {len(on_topic)} on-topic questions:")
+    for name in METRICS:
+        print(f"  {name:18} {show(means[name])}")
+
     rejected = sum(r["passed"] for r in off_topic)
-    print(f"\nOn-topic:  right passage found for {found}/{len(on_topic)} questions "
-          f"(ranked first for {first})")
     print(f"Off-topic: correctly found nothing for {rejected}/{len(off_topic)} questions")
-
-    # Where should MIN_SCORE be? Between the weakest real question and the strongest off-topic one.
-    lowest_on = min(r["best"] for r in on_topic)
-    highest_off = max(r["best"] for r in off_topic)
-    print(f"Scores:    on-topic questions' best chunk >= {lowest_on:.2f}, "
-          f"off-topic questions' best chunk <= {highest_off:.2f}")
-    if highest_off < lowest_on:
-        print(f"           A MIN_SCORE between {highest_off:.2f} and {lowest_on:.2f} separates them "
-              f"(it is {config.MIN_SCORE}).")
-    else:
-        print("           The ranges overlap, so no MIN_SCORE separates them perfectly: "
-              "pick the trade-off you prefer.")
+    for r in off_topic:
+        if not r["passed"]:
+            print(f"  FAIL  {r['question']}   <- passages were found, so MIN_SCORE may be too low")
 
 
 if __name__ == "__main__":
+    if importlib.util.find_spec("ragas") is None:
+        sys.exit("eval.py needs ragas. Install it once with:  pip install -r requirements-eval.txt")
+    if not config.USE_AI:
+        sys.exit("eval.py needs the AI: put OPENAI_API_KEY in .env and make sure OFFLINE_MODE is not true.")
     cases = json.loads(QUESTIONS_FILE.read_text(encoding="utf-8"))
-    print_report(run_eval(cases))
+    print_report(asyncio.run(run_eval(cases)))   # one event loop for every judge call

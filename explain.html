@@ -270,9 +270,10 @@
 ├── <b>main.py</b>          <span class="d">⑦ the chat loop in the terminal, ties everything together</span>
 ├── <b>app.py</b>           <span class="d">⑧ the same chat as a web page (Streamlit)</span>
 ├── <b>test_basics.py</b>   <span class="d">⑨ 25 tests, no key or internet needed</span>
-├── <b>eval.py</b>          <span class="d">⑩ measures how well search works (python eval.py)</span>
-├── eval_questions.json <span class="d">the questions eval.py asks, with the expected answers</span>
+├── <b>eval.py</b>          <span class="d">⑩ scores search and answers with RAGAS (python eval.py)</span>
+├── eval_questions.json <span class="d">the questions eval.py asks, with reference answers</span>
 ├── requirements.txt <span class="d">  libraries to install</span>
+├── requirements-eval.txt <span class="d">only for eval.py: ragas</span>
 ├── .env.example     <span class="d">  copy to .env and add your key</span>
 ├── .gitignore       <span class="d">  keeps .env, .venv/, index/ and history out of git</span>
 ├── README.md        <span class="d">  quick start</span>
@@ -395,9 +396,9 @@ question·B = 0.8×0.0 + 0.6×1.0 = <b>0.60</b></code></pre>
   <text x="613" y="458" font-size="12.5" font-weight="700" fill="var(--red)">MIN_SCORE = 0.55</text>
   <text x="300" y="458" font-size="11.5" class="muted">0.00 → 1.00</text>
 </svg>
-<figcaption>Green: questions the documents can answer, all above 0.55. Grey: off-topic questions, all below, so they get "not found" without a paid AI call. The dotted grey line is an <b>old</b> cut-off, 0.52: after the handbook was added, "weather tomorrow" scored just over it. <code>eval.py</code> caught that, as <a href="#measure">section 6</a> shows. Amber: the broad "what is this document about?" passes, but only because of one sentence in the handbook. See <a href="#limits">limitations</a>.</figcaption>
+<figcaption>Green: questions the documents can answer, all above 0.55. Grey: off-topic questions, all below, so they get "not found" without a paid AI call. The dotted grey line is an <b>old</b> cut-off, 0.52: after the handbook was added, "weather tomorrow" scored just over it. The eval's off-topic check caught that, as <a href="#measure">section 6</a> shows. Amber: the broad "what is this document about?" passes, but only because of one sentence in the handbook. See <a href="#limits">limitations</a>.</figcaption>
 </figure>
-<div class="callout"><b class="t">How to pick your own MIN_SCORE</b>There's no universal number. It depends on the embedding model and your documents. Put a few real and a few off-topic questions in <code>eval_questions.json</code> and run <code>python eval.py</code>: it prints the gap between them, and the line goes in that gap. That's exactly how 0.55 was chosen. To see every chunk's score for one question, run <code>python ingest.py --scores "your question"</code>.</div>
+<div class="callout"><b class="t">How to pick your own MIN_SCORE</b>There's no universal number. It depends on the embedding model and your documents. Run <code>python ingest.py --scores "your question"</code> for a few real and a few off-topic questions: it prints every chunk's score, best first. Note the weakest real question's best score and the strongest off-topic one's: the line goes in the gap between them. That's exactly how 0.55 was chosen. Then run <code>python eval.py</code> to confirm: the off-topic questions must still find nothing, and context recall must not drop.</div>
 
 <h3 id="i-prompt">4.5 Prompts: the instructions we give the AI 📜</h3>
 <p>The AI (an <b>OpenAI</b> GPT model) gets two kinds of text:</p>
@@ -467,7 +468,7 @@ question·B = 0.8×0.0 + 0.6×1.0 = <b>0.60</b></code></pre>
 <h3><span class="file-tag">config.py</span><br>① The control panel ⚙️</h3>
 <div class="explain">
 <div class="src">config.py · lines 16–73</div>
-<pre class="verbatim" data-file="config.py" data-lines="16-73"><code><span class="c"># The folder this file lives in. Every path below is built from it, so the app</span>
+<pre class="verbatim" data-file="config.py" data-lines="16-75"><code><span class="c"># The folder this file lives in. Every path below is built from it, so the app</span>
 <span class="c"># works no matter which folder you run `python main.py` from.</span>
 HERE = Path(__file__).parent
 
@@ -491,10 +492,12 @@ CHUNK_OVERLAP = 50    <span class="c"># characters repeated between neighbouring
 <span class="c"># ---------------------------------------------------------------- Step 2: retrieve</span>
 TOP_K = 4             <span class="c"># how many of the closest chunks to look at</span>
 MIN_SCORE = 0.55      <span class="c"># ignore chunks less similar than this (0 = unrelated, 1 = identical)</span>
-                      <span class="c"># Measured with eval.py on the sample docs: every real question's best</span>
-                      <span class="c"># chunk scored 0.57 or more, every off-topic one 0.52 or less.</span>
+                      <span class="c"># Measured on the sample docs: every real question's best chunk scored</span>
+                      <span class="c"># 0.57 or more, every off-topic one 0.52 or less (see each chunk's score</span>
+                      <span class="c"># with: python ingest.py --scores "your question").</span>
                       <span class="c"># The right value depends on CHUNK_SIZE too, so re-check after changing it.</span>
-                      <span class="c"># Tune it for YOUR docs: add questions to eval_questions.json, run eval.py</span>
+                      <span class="c"># Too high and eval.py's context recall drops; too low and its off-topic</span>
+                      <span class="c"># questions start finding passages. Tune it for YOUR docs with eval.py.</span>
 
 
 <span class="c"># ---------------------------------------------------------------- Step 3: generate</span>
@@ -1464,7 +1467,7 @@ PII_PATTERNS = [
 <li>memory: save, load, trim, corrupt-file recovery</li>
 <li>pipeline: no AI when nothing found, offline quoting, critique rewrite, AI failure fallback</li>
 <li>sources: only the passages the answer cites</li>
-<li>eval: grading of hits, misses and off-topic questions</li>
+<li>eval: the RAGAS averages skip failed scores and off-topic questions</li>
 </ul>
 <p><b style="color:var(--green)">Why:</b> each test name reads like a rule ("nothing found never calls the AI"). If a future change breaks a rule, you find out in one second instead of from an angry user.</p>
 </div>
@@ -1476,89 +1479,120 @@ PII_PATTERNS = [
 <!-- ===================================================================== -->
 <section id="measure">
 <p class="part">Section 6</p>
-<h2>Measure, don't guess: <code>eval.py</code></h2>
-<p>Asking a few questions and eyeballing the answers feels like testing, but it isn't. You'll remember the answers that looked fine and miss the ones that quietly broke. <code>eval.py</code> turns "does search work?" into a <b>number you can compare</b> before and after every change.</p>
+<h2>Measure, don't guess: <code>eval.py</code> with RAGAS</h2>
+<p>Asking a few questions and eyeballing the answers feels like testing, but it isn't. You'll remember the answers that looked fine and miss the ones that quietly broke. <code>eval.py</code> turns "does the bot work?" into <b>numbers you can compare</b> before and after every change. It uses <b>RAGAS</b>, a library built for scoring RAG systems: every question goes through the real pipeline, and a second AI, the <b>judge</b>, grades both the search and the answer.</p>
+
+<h4>The four scores</h4>
+<table>
+<tr><th>Score (0 to 1)</th><th>The question the judge answers</th><th>Checks</th><th>A low score means</th></tr>
+<tr><td><b>Context precision</b></td><td>Are the passages we found useful, with the useful ones ranked first?</td><td>search</td><td>junk passages, or the right one buried below them</td></tr>
+<tr><td><b>Context recall</b></td><td>Do the passages hold everything the reference answer says?</td><td>search</td><td>the right passage was never found: even a perfect AI can't answer</td></tr>
+<tr><td><b>Faithfulness</b></td><td>Is every claim in the answer backed by the passages?</td><td>writing</td><td>the AI added something the documents don't say (a "hallucination")</td></tr>
+<tr><td><b>Answer relevance</b></td><td>Does the answer actually address the question?</td><td>writing</td><td>the answer drifts off the question, or dodges it</td></tr>
+</table>
 
 <h4>How it works</h4>
 <div class="explain">
 <div class="src">eval_questions.json · line 13</div>
-<pre class="verbatim" data-file="eval_questions.json" data-lines="13-13"><code>  {<span class="s">"question"</span>: <span class="s">"How many holiday days do I get per year?"</span>,                  <span class="s">"expect"</span>: <span class="s">"25 days of paid annual leave"</span>},</code></pre>
+<pre class="verbatim" data-file="eval_questions.json" data-lines="13-13"><code>  {<span class="s">"question"</span>: <span class="s">"How many holiday days do I get per year?"</span>,                   <span class="s">"reference"</span>: <span class="s">"Full-time employees get 25 days of paid annual leave per year, plus public holidays."</span>},</code></pre>
 <div class="src">eval_questions.json · line 33</div>
-<pre class="verbatim" data-file="eval_questions.json" data-lines="33-33"><code>  {<span class="s">"question"</span>: <span class="s">"What is the capital of France?"</span>,                            <span class="s">"expect"</span>: <span class="k">null</span>},</code></pre>
-<div class="src">eval.py · lines 32–44</div>
-<pre class="verbatim" data-file="eval.py" data-lines="32-44"><code><span class="k">def</span> grade(case, passages):
-    <span class="s">"""Did retrieval do the right thing? Returns (passed, rank).
+<pre class="verbatim" data-file="eval_questions.json" data-lines="33-33"><code>  {<span class="s">"question"</span>: <span class="s">"What is the capital of France?"</span>,                             <span class="s">"reference"</span>: <span class="k">null</span>},</code></pre>
+<div class="src">eval.py · lines 83–95</div>
+<pre class="verbatim" data-file="eval.py" data-lines="83-95"><code>    <span class="k">for</span> n, case <span class="k">in</span> enumerate(cases, start=1):
+        print(f<span class="s">"\r[eval] question {n}/{len(cases)}"</span>, end=<span class="s">""</span>, flush=<span class="k">True</span>)
+        passages = rag.retrieve(case[<span class="s">"question"</span>], history=[])          <span class="c"># what the AI will be shown</span>
+        answer = rag.answer_question(case[<span class="s">"question"</span>], history=[])[<span class="s">"answer"</span>]
 
-    rank = position (1 = first) of the passage containing the expected text,
-    or None if there is no such passage.
-    """</span>
-    <span class="k">if</span> case[<span class="s">"expect"</span>] <span class="k">is</span> <span class="k">None</span>:   <span class="c"># off-topic: the right answer is "nothing found"</span>
-        <span class="k">return</span> <span class="k">not</span> passages, <span class="k">None</span>
-    expected = case[<span class="s">"expect"</span>].lower()
-    <span class="k">for</span> rank, passage <span class="k">in</span> enumerate(passages, start=1):
-        <span class="k">if</span> expected <span class="k">in</span> passage[<span class="s">"text"</span>].lower():
-            <span class="k">return</span> <span class="k">True</span>, rank
-    <span class="k">return</span> <span class="k">False</span>, <span class="k">None</span></code></pre>
+        <span class="k">if</span> case[<span class="s">"reference"</span>] <span class="k">is</span> <span class="k">None</span>:                                  <span class="c"># off-topic: "found nothing" is right</span>
+            results.append({**case, <span class="s">"passed"</span>: <span class="k">not</span> passages})
+        <span class="k">elif</span> <span class="k">not</span> passages:                                             <span class="c"># on-topic, but search found nothing</span>
+            results.append({**case, <span class="s">"scores"</span>: dict.fromkeys(METRICS, 0.0)})
+        <span class="k">else</span>:
+            contexts = [p[<span class="s">"text"</span>] <span class="k">for</span> p <span class="k">in</span> passages]
+            scores = <span class="k">await</span> score_answer(judges, case[<span class="s">"question"</span>], case[<span class="s">"reference"</span>], contexts, answer)
+            results.append({**case, <span class="s">"scores"</span>: scores})</code></pre>
 <div>
-<p><b>The question file</b> has one question per line. <code>"expect"</code> is text the right passage must contain; <code>null</code> marks an off-topic question that should find nothing.</p>
-<p><b class="w">What:</b> every question goes through the <b>real</b> <code>retrieve()</code>. A real question passes if a passage containing the expected text comes back (and the report shows its <b>rank</b>: #1 = first). An off-topic question passes if <b>nothing</b> comes back.</p>
-<p><b style="color:var(--green)">Why test only retrieval?</b></p>
+<p><b>The question file</b> has one question per line, each with a <b>reference</b>: the right answer, written by a person from the documents. Context precision and recall compare the passages with it. <code>null</code> marks an off-topic question.</p>
+<p><b class="w">What:</b> each question goes through the <b>real</b> <code>retrieve()</code> and <code>answer_question()</code>, so the judge sees exactly what a user would get. Off-topic questions have no right passages to score, so they only pass if <b>nothing</b> was found: that's the check that keeps <code>MIN_SCORE</code> honest.</p>
+<p><b style="color:var(--green)">Why the whole pipeline?</b></p>
 <ul>
-<li><b>It's the foundation.</b> If the right passage isn't retrieved, even a perfect AI can't answer.</li>
-<li><b>It's free and repeatable.</b> No API key, no cost, the same result every run, about 5 seconds.</li>
+<li><b>Search and writing fail differently.</b> The recall score tells you the right passage was missed; faithfulness tells you the AI made something up. Two different fixes.</li>
 <li><b>The questions use different words from the documents</b> ("holiday" vs "annual leave", "food budget" vs "meals"), so they test <i>meaning</i>, not keyword matching.</li>
+<li><b>It costs real AI calls</b>: about 10 small ones per question, roughly 5 minutes and a few cents for all 34 with <code>gpt-4.1-mini</code>. So run it after a change, not on every save.</li>
+<li><b>ragas has its own requirements file</b>, <code>requirements-eval.txt</code>, because the website never uses it. Render installs only <code>requirements.txt</code>, so deploys stay smaller and can't break because of a ragas update.</li>
 </ul>
-<p>It also prints the <b>score gap</b>: the weakest real question vs the strongest off-topic one. <code>MIN_SCORE</code> belongs in between.</p>
+</div>
+</div>
+
+<div class="explain">
+<div class="src">eval.py · lines 65–76</div>
+<pre class="verbatim" data-file="eval.py" data-lines="65-76"><code><span class="k">async</span> <span class="k">def</span> score_answer(judges, question, reference, contexts, answer):
+    <span class="s">""</span><span class="s">"All four scores for one answer. Returns {metric name: score, or None if the judge failed}."</span><span class="s">""</span>
+    <span class="c"># The four metrics don't depend on each other, so gather() runs them at the same time.</span>
+    <span class="c"># return_exceptions=True: one failed metric becomes None instead of stopping the whole run.</span>
+    results = <span class="k">await</span> asyncio.gather(
+        judges[<span class="s">"context precision"</span>].ascore(user_input=question, reference=reference, retrieved_contexts=contexts),
+        judges[<span class="s">"context recall"</span>].ascore(user_input=question, reference=reference, retrieved_contexts=contexts),
+        judges[<span class="s">"faithfulness"</span>].ascore(user_input=question, response=answer, retrieved_contexts=contexts),
+        judges[<span class="s">"answer relevance"</span>].ascore(user_input=question, response=answer),
+        return_exceptions=<span class="k">True</span>,
+    )
+    <span class="k">return</span> {name: <span class="k">None</span> <span class="k">if</span> isinstance(r, Exception) <span class="k">else</span> r.value <span class="k">for</span> name, r <span class="k">in</span> zip(METRICS, results)}</code></pre>
+<div>
+<p><b class="w">What:</b> the four RAGAS metrics, asked for one answer. <code>ascore()</code> is the <code>async</code> version of <code>score()</code>: the judge's calls go over the internet, and <code>asyncio.gather()</code> sends all four at once instead of waiting for each in turn.</p>
+<p><b style="color:var(--green)">Why async at all?</b> Each plain <code>score()</code> call starts and closes its own event loop, while the OpenAI client keeps its connection open for the next call. The second metric then fails with <i>"Event loop is closed"</i>. Running the whole eval inside <b>one</b> <code>asyncio.run()</code> (the last line of <code>eval.py</code>) avoids that.</p>
+<p><code>return_exceptions=True</code> means one failed judge call becomes <code>None</code> (shown as <code>--</code>) instead of stopping a 5-minute run. The averages skip it, and a test checks exactly that.</p>
+<p class="small">The judge is <code>config.EVAL_MODEL</code>, the same model as the bot unless you set <code>EVAL_MODEL</code> in <code>.env</code>. Answer relevance also needs embeddings (<code>text-embedding-3-small</code>): the judge guesses which questions the answer replies to, and RAGAS compares those guesses with the real question.</p>
 </div>
 </div>
 
 <h4>The real report</h4>
 <div class="term">
-      best  rank  question   (TOP_K=4, MIN_SCORE=0.55, CHUNK_SIZE=500)
-<span style="color:var(--green)">PASS</span>  0.76    #1  What was the efficacy rate of the T001 trial?
-<span style="color:var(--green)">PASS</span>  0.63    #1  How many participants were enrolled in T001?
-<span style="color:var(--green)">PASS</span>  0.71    #1  Which drug was tested in the clinical trial?
-<span style="color:var(--green)">PASS</span>  0.65    #1  Were there any safety problems in the trial?
-<span style="color:var(--green)">PASS</span>  0.57    #2  How many people took part in the trial?
-<span class="dim">...  (21 more handbook and Reagan questions, all PASS)</span>
-<span style="color:var(--green)">PASS</span>  0.81    #1  What are the core hours when everyone must be available?
-<span style="color:var(--green)">PASS</span>  0.46     -  What is the capital of France?
-<span style="color:var(--green)">PASS</span>  0.43     -  Who won the football world cup in 2022?
-<span style="color:var(--green)">PASS</span>  0.47     -  How do I bake sourdough bread?
-<span style="color:var(--green)">PASS</span>  0.52     -  What will the weather be like tomorrow?
-<span style="color:var(--green)">PASS</span>  0.52     -  How do I install Python on Windows?
-<span style="color:var(--green)">PASS</span>  0.44     -  What is the boiling point of water?
+ precision recall faithful relevance  question   (TOP_K=4, MIN_SCORE=0.55, CHUNK_SIZE=500, judge=gpt-4.1-mini)
+    1.00     1.00     1.00     1.00     What was the efficacy rate of the T001 trial?
+    1.00     1.00     1.00     1.00     How many participants were enrolled in T001?
+    1.00     1.00     1.00     0.59     Were there any safety problems in the trial?
+    0.50     1.00     1.00     0.88     How many people took part in the trial?
+    1.00     1.00     1.00     1.00     When was Ronald Reagan born?
+<span class="dim">...</span>
+    0.50     1.00     1.00     0.98     How many days a week can I work from home?
+    1.00     1.00     1.00     0.43     Is there money for a desk and chair at home?   <span style="color:var(--red)">&lt;- look at this one</span>
+    0.50     1.00     1.00     0.52     How much can I spend on courses and conferences?
+    1.00     1.00     0.50     0.69     How do I report bullying without giving my name?
+<span class="dim">...  (28 on-topic questions in all)</span>
 
-<b>On-topic:  right passage found for 28/28 questions (ranked first for 24)</b>
-<b>Off-topic: correctly found nothing for 6/6 questions</b>
-<b>Scores:    on-topic questions' best chunk &gt;= 0.57, off-topic questions' best chunk &lt;= 0.52</b>
-           A MIN_SCORE between 0.52 and 0.57 separates them (it is 0.55).</div>
+<b>Averages over 28 on-topic questions:</b>
+<b>  context precision  0.93</b>
+<b>  context recall     1.00</b>
+<b>  faithfulness       0.98</b>
+<b>  answer relevance   0.81</b>
+<b>Off-topic: correctly found nothing for 6/6 questions</b></div>
 
-<div class="callout green"><b class="t">The story of how it paid off, twice</b><b>1. A new document.</b> The cut-off used to be 0.52, measured when <code>docs/</code> held only the trial report and the biography. Then the 2,400-word handbook was added. Nothing looked broken in chat, but <code>eval.py</code> showed one <span style="color:var(--red)">FAIL</span>: "What will the weather be like tomorrow?" now scored 0.53 against a handbook passage and slipped over the line. The cut-off went up to 0.56.<br><b>2. A new pipeline.</b> Then the hand-written chunker and NumPy search were swapped for <code>RecursiveCharacterTextSplitter</code> and FAISS. The eval still passed 28/28 and 6/6, but the gap moved to 0.52–0.57, leaving 0.56 just 0.01 from the edge. Re-centring it to <b>0.55</b> gives a safety margin on both sides.<br><b>Lesson:</b> new documents <i>and</i> new code change the scores. Re-run the eval after either.</div>
+<p><b>How to read it.</b> Recall 1.00 everywhere: the right passage was always found. A precision of <b>0.50</b> means it came back <b>2nd</b>, behind a less useful one. Faithfulness near 1: the AI sticks to the passages. Answer relevance is the noisiest score. A short, correct answer can still score low, because the questions the judge guesses back from it are vaguer than the real one. Use it to compare runs, not as a grade on one answer.</p>
+
+<div class="callout green"><b class="t">The off-topic check has already paid off</b>The cut-off used to be 0.52, measured when <code>docs/</code> held only the trial report and the biography. Then the 2,400-word handbook was added. Nothing looked broken in chat, but the eval's off-topic check failed: "What will the weather be like tomorrow?" now scored 0.53 against a handbook passage and slipped over the line, so it would have cost a paid AI call. Later, swapping the hand-written chunker for <code>RecursiveCharacterTextSplitter</code> and FAISS moved the scores again, so the cut-off was re-centred to <b>0.55</b>, the middle of the new gap.<br><b>Lesson:</b> new documents <i>and</i> new code change the scores. Re-run the eval after either.</div>
 
 <h4>Experiments: change one setting, run, compare</h4>
 <p>Each row below is a real <code>eval.py</code> run with just <b>one</b> setting changed from the chosen ones (<code>CHUNK_SIZE=500</code>, <code>TOP_K=4</code>, <code>MIN_SCORE=0.55</code>):</p>
 <table>
-<tr><th>Setting</th><th>Right passage found<br><span class="small">(of 28)</span></th><th>Ranked first</th><th>Off-topic rejected<br><span class="small">(of 6)</span></th><th>What happened</th></tr>
-<tr><td><b>Chosen settings</b> <span class="small">(49 chunks)</span></td><td><b>28</b></td><td><b>24</b></td><td><b>6</b></td><td>✅ everything passes</td></tr>
-<tr><td><code>MIN_SCORE = 0.52</code> (old)</td><td>28</td><td>24</td><td>5</td><td>"weather tomorrow" (0.523) slips through</td></tr>
-<tr><td><code>MIN_SCORE = 0.45</code></td><td>28</td><td>24</td><td>2</td><td>four off-topic questions get passages, and a paid AI call</td></tr>
-<tr><td><code>MIN_SCORE = 0.60</code></td><td>27</td><td>24</td><td>6</td><td>"How many people took part in the trial?" (0.57) is wrongly rejected</td></tr>
-<tr><td><code>TOP_K = 1</code></td><td>24</td><td>24</td><td>6</td><td>the right passage was often 2nd, and with only 1 it's lost</td></tr>
-<tr><td><code>TOP_K = 2</code></td><td>28</td><td>24</td><td>6</td><td>enough for these questions; we keep 4 as a margin for harder ones</td></tr>
-<tr><td><code>CHUNK_SIZE = 200</code> <span class="small">(132 chunks)</span></td><td>27</td><td>25</td><td>5</td><td>the robot-lab training question misses even with no cut-off; all scores rise, so the gap moves to 0.56–0.64 and 0.55 lets "weather" in</td></tr>
-<tr><td><code>CHUNK_SIZE = 1000</code> <span class="small">(24 chunks)</span></td><td>28</td><td>18</td><td>6</td><td>everything is found, but big chunks mix topics, so the right one is ranked first far less often</td></tr>
-<tr><td><code>CHUNK_SIZE = 2000</code> <span class="small">(12 chunks)</span></td><td>27</td><td>18</td><td>6</td><td>"When do pay rises happen?" misses even with no cut-off</td></tr>
+<tr><th>Setting</th><th>Precision</th><th>Recall</th><th>Faithful</th><th>Relevance</th><th>Off-topic rejected<br><span class="small">(of 6)</span></th><th>What happened</th></tr>
+<tr><td><b>Chosen settings</b> <span class="small">(49 chunks)</span></td><td><b>0.93</b></td><td><b>1.00</b></td><td><b>0.98</b></td><td><b>0.81</b></td><td><b>6</b></td><td>✅ every right passage found, nothing off-topic gets through</td></tr>
+<tr><td><code>MIN_SCORE = 0.45</code></td><td>0.93</td><td>1.00</td><td>0.97</td><td>0.81</td><td>2</td><td>the scores look just as good, but four off-topic questions now get passages, and a paid AI call</td></tr>
+<tr><td><code>MIN_SCORE = 0.60</code></td><td>0.91</td><td>0.96</td><td>0.96</td><td>0.78</td><td>6</td><td>"How many people took part in the trial?" (best chunk 0.57) finds nothing: recall 0 for that question</td></tr>
+<tr><td><code>TOP_K = 1</code></td><td>0.86</td><td>0.86</td><td>0.96</td><td>0.75</td><td>6</td><td>recall drops to 0 for exactly the four questions whose right passage was 2nd (their precision was 0.50)</td></tr>
+<tr><td><code>TOP_K = 2</code></td><td>0.93</td><td>1.00</td><td>0.96</td><td>0.82</td><td>6</td><td>enough for these questions; we keep 4 as a margin for harder ones</td></tr>
+<tr><td><code>CHUNK_SIZE = 1000</code> <span class="small">(24 chunks)</span></td><td>0.80</td><td>1.00</td><td>1.00</td><td>0.81</td><td>6</td><td>everything is still found, but big chunks mix topics, so more unhelpful text sits next to the useful part</td></tr>
 </table>
-<p class="small">Chunk sizes were tested with the overlap at 10% of the size. The right <code>MIN_SCORE</code> depends on the chunk size (at 200 the gap is 0.56–0.64), so after changing one, re-check the other.</p>
+<p class="small">The chunk-size run used an overlap of 10% of the size and a freshly built index. Differences of 0.01–0.02 are judge noise: the same settings can move that much between runs. Only trust bigger gaps.</p>
 
 <div class="callout"><b class="t">What this teaches</b>
 <ul style="margin:6px 0 0">
 <li><b>Every setting is a trade-off.</b> A lower cut-off lets junk in; a higher one turns real questions away. Only measuring shows where the balance is.</li>
+<li><b>Look at every number, not one.</b> <code>MIN_SCORE = 0.45</code> keeps all four scores high: only the off-topic line shows what went wrong.</li>
 <li><b>Change one thing at a time</b>, or you won't know which change helped.</li>
-<li><b>Grow the question set.</b> Every time the bot fails in real use, add that question to <code>eval_questions.json</code>, so the same failure can never come back unnoticed.</li>
+<li><b>Grow the question set.</b> Every time the bot fails in real use, add that question and its reference answer to <code>eval_questions.json</code>, so the same failure can never come back unnoticed.</li>
 </ul></div>
-<div class="callout amber"><b class="t">What eval.py does not measure</b>Whether the AI <i>writes</i> a good answer from the right passage. Checking that needs AI calls: either a human reads the answers, or a second AI grades them ("LLM-as-judge", which is what <code>critique()</code> does for one answer at a time). Retrieval first, then answers: that's the usual order.</div>
+<div class="callout amber"><b class="t">The judge is an AI too</b>RAGAS scores are opinions from a model, not facts. They move a little between runs, a judge can be lenient with answers written by its own model family, and the reference answers are only as good as the person who wrote them. For an important decision, read the low-scoring answers yourself, or set <code>EVAL_MODEL</code> to a stronger judge and compare.</div>
 </section>
 
 <hr>
@@ -1573,7 +1607,7 @@ PII_PATTERNS = [
   <li><b>Prompts kept separate from code.</b> <span class="small">prompts.py</span></li>
   <li><b>Ground the AI: "use ONLY these passages", and give it a way to say "not found".</b> <span class="small">ANSWER_SYSTEM</span></li>
   <li><b>Cite sources so users can verify, and only the ones actually used.</b> <span class="small">"source" kept from load_documents() to cited_sources()</span></li>
-  <li><b>Measure, don't guess: a small eval set and a score, re-run after every change.</b> <span class="small">eval.py, eval_questions.json</span></li>
+  <li><b>Measure, don't guess: a small eval set and a score, re-run after every change.</b> <span class="small">eval.py (RAGAS), eval_questions.json</span></li>
   <li><b>Don't call a paid API when there's nothing to say.</b> <span class="small">early "not found" exit</span></li>
   <li><b>Fail gracefully: optional steps never break the main job.</b> <span class="small">critique() fallback, AI-error fallback, offline mode</span></li>
   <li><b>Retry only errors that can fix themselves</b> (server busy, rate limit), with increasing waits. <span class="small">get_client()</span></li>
@@ -1612,7 +1646,7 @@ PII_PATTERNS = [
 <tr><td>Memory</td><td>One JSON file (terminal); one browser session per visitor (web, lost on refresh)</td><td>Per-session files, LRU cap, locks</td><td>Many website visitors at once</td></tr>
 <tr><td>Interface</td><td>Terminal (<code>main.py</code>) + Streamlit web page (<code>app.py</code>)</td><td>Terminal + FastAPI website</td><td>FastAPI is a full web framework: other programs can call it as an API, and you control every part of the page. Streamlit is quicker to write but decides the page layout for you</td></tr>
 <tr><td>Web safety</td><td>Optional password (<code>APP_PASSWORD</code>) + the question size limits in <code>safety.py</code></td><td>Rate limiting, session cookies, size limits, safe errors</td><td>A public URL costs money and attracts abuse</td></tr>
-<tr><td>Measuring quality</td><td><code>eval.py</code>: 34 questions, pass/fail + score gap</td><td>—</td><td>(Neither has an answer-quality eval yet. Production systems add one: see <a href="#measure">section 6</a>.)</td></tr>
+<tr><td>Measuring quality</td><td><code>eval.py</code>: 34 questions, four RAGAS scores (search and answers)</td><td>—</td><td>An AI judge scores every answer, so a change that quietly makes answers worse shows up as a number. See <a href="#measure">section 6</a>.</td></tr>
 <tr><td>Observability</td><td><code>[debug]</code> lines</td><td>Langfuse tracing</td><td>Inspect every AI call in a dashboard</td></tr>
 </table>
 <div class="callout violet"><b class="t">How the simple pipeline maps onto the full LangGraph flowchart</b>
@@ -1639,8 +1673,9 @@ pip install -r requirements.txt</code></pre></li>
   <span class="small">Use <code>python -m streamlit</code>, not just <code>streamlit</code>: it guarantees the <code>.venv</code> Python runs the app (<a href="#d-local">why</a>).</span></li>
   <li><b>Run the tests</b>
 <pre><code>pytest -q</code></pre></li>
-  <li><b>Measure search quality</b> (no key needed)
-<pre><code>python eval.py</code></pre></li>
+  <li><b>Score search and answers with RAGAS</b> (needs your key; about 5 minutes and a few cents)
+<pre><code>pip install -r requirements-eval.txt   <span class="c"># once: installs ragas</span>
+python eval.py</code></pre></li>
 </ol>
 <p>Without a key, the banner (or the web page's sidebar) says <i>"Offline mode"</i> and each answer is the matching passages, word for word, clearly labelled as such.</p>
 <p>Every new terminal needs <code>source .venv/bin/activate</code> again before these commands. To put the web version online, see <a href="#deploy">section 13</a>.</p>
@@ -1667,8 +1702,8 @@ pip install -r requirements.txt</code></pre></li>
   <div class="card"><h4>🟢 Easy</h4>
   <ol>
     <li>Drop your own PDF into <code>docs/</code>, start <code>python main.py</code> (it re-indexes automatically), and ask about it.</li>
-    <li>Add 5 questions about your file to <code>eval_questions.json</code> and run <code>python eval.py</code>. Does <code>MIN_SCORE</code> still sit in the gap?</li>
-    <li>Set <code>TOP_K = 1</code> and run <code>python eval.py</code>. Which questions fail, and why?</li>
+    <li>Add 5 questions about your file to <code>eval_questions.json</code>, each with a reference answer, and run <code>python eval.py</code>. Is context recall still close to 1?</li>
+    <li>Set <code>TOP_K = 1</code> and run <code>python eval.py</code>. Which scores drop, and why?</li>
     <li>Set <code>USE_SELF_CRITIQUE = False</code> and compare speed.</li>
   </ol></div>
   <div class="card"><h4>🟡 Medium</h4>
@@ -1685,7 +1720,7 @@ pip install -r requirements.txt</code></pre></li>
     <li>Web fallback: when nothing is found, call a search API and use its results as passages.</li>
     <li>Query rewriting: ask the AI to turn a follow-up into a standalone question before searching.</li>
     <li>Swap FAISS for another vector store (for example Chroma via <code>langchain-chroma</code>), changing only <code>ingest.py</code> and <code>search()</code>, and confirm the tests and <code>eval.py</code> still pass.</li>
-    <li>Answer-quality eval: send each eval question through <code>answer_question()</code> and check the expected text appears in the AI's answer (this costs AI calls).</li>
+    <li>Use a stronger judge: set <code>EVAL_MODEL</code> in <code>.env</code> to a bigger model, run <code>python eval.py</code> again, and see which scores change. Does the judge agree with itself?</li>
   </ol></div>
   <div class="card"><h4>🎓 Then…</h4>
   <p>Open <code>../RAG_AGENT_CODE</code> and its <code>explain.html</code>. You'll recognise every step, now built with LangChain, LangGraph and FastAPI.</p></div>
@@ -1723,8 +1758,9 @@ pip install -r requirements.txt</code></pre></li>
 <tr><td>Atomic write</td><td>Write a temp file, then swap it in, so there's never a half-written file.</td><td>memory.py</td></tr>
 <tr><td>Back-off retry</td><td>Try again after waiting a bit longer each time.</td><td>rag.get_client()</td></tr>
 <tr><td>Cache (<code>lru_cache</code>)</td><td>Remember a function's result so slow work happens once.</td><td>ingest.py, rag.py</td></tr>
-<tr><td>Eval set</td><td>Questions with known right answers, used to measure quality with a number.</td><td>eval_questions.json</td></tr>
-<tr><td>Rank</td><td>The position of the right passage in the results (#1 = first).</td><td>eval.py</td></tr>
+<tr><td>Eval set</td><td>Questions with reference (right) answers, used to measure quality with a number.</td><td>eval_questions.json</td></tr>
+<tr><td>RAGAS</td><td>A library that scores a RAG system with an AI judge: context precision, context recall, faithfulness, answer relevance.</td><td>eval.py</td></tr>
+<tr><td>LLM-as-judge</td><td>Using a second AI call to grade an AI's answer.</td><td>eval.py, critique()</td></tr>
 <tr><td>Citation</td><td>A marker like [1] in the answer, pointing at the passage it came from.</td><td>cited_sources()</td></tr>
 <tr><td>Monkeypatch / fake</td><td>Swap a real function for a pretend one during a test.</td><td>test_basics.py</td></tr>
 <tr><td>Streamlit</td><td>A library that turns a Python script into a web page.</td><td>app.py</td></tr>

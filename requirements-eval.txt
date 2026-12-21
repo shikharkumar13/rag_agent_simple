@@ -1,0 +1,4 @@
+# Only needed for eval.py (RAGAS scores). The website doesn't use it, so Render doesn't install it.
+# Install:  pip install -r requirements-eval.txt     (after requirements.txt)
+
+ragas>=0.4,<0.5                # RAGAS answer-quality scores (tested with 0.4.4)

@@ -231,9 +231,11 @@ def test_ai_failure_falls_back_to_passages(monkeypatch):
 
 # ---------------------------------------------------------------- Evaluation
 
-def test_eval_grading():
-    passages = [{"text": "Hotels up to $180"}, {"text": "Meals up to $45 per day"}]
-    assert evaluation.grade({"expect": "$45 per day"}, passages) == (True, 2)    # found, 2nd place
-    assert evaluation.grade({"expect": "20 weeks"}, passages) == (False, None)   # right passage missed
-    assert evaluation.grade({"expect": None}, []) == (True, None)                # off-topic, nothing found
-    assert evaluation.grade({"expect": None}, passages) == (False, None)         # off-topic, but "found" something
+def test_eval_averages_skip_failed_scores_and_off_topic_questions():
+    full = {"context precision": 1.0, "context recall": 0.5, "faithfulness": 1.0, "answer relevance": 0.8}
+    judge_failed = {**full, "faithfulness": None, "answer relevance": 0.4}
+    results = [{"scores": full}, {"scores": judge_failed}, {"passed": True}]   # the last one is off-topic
+    means = evaluation.averages(results)
+    assert means["context recall"] == 0.5
+    assert means["faithfulness"] == 1.0                    # the None was skipped, not counted as 0
+    assert abs(means["answer relevance"] - 0.6) < 1e-9

@@ -37,10 +37,12 @@ CHUNK_OVERLAP = 50    # characters repeated between neighbouring chunks
 # ---------------------------------------------------------------- Step 2: retrieve
 TOP_K = 4             # how many of the closest chunks to look at
 MIN_SCORE = 0.55      # ignore chunks less similar than this (0 = unrelated, 1 = identical)
-                      # Measured with eval.py on the sample docs: every real question's best
-                      # chunk scored 0.57 or more, every off-topic one 0.52 or less.
+                      # Measured on the sample docs: every real question's best chunk scored
+                      # 0.57 or more, every off-topic one 0.52 or less (see each chunk's score
+                      # with: python ingest.py --scores "your question").
                       # The right value depends on CHUNK_SIZE too, so re-check after changing it.
-                      # Tune it for YOUR docs: add questions to eval_questions.json, run eval.py
+                      # Too high and eval.py's context recall drops; too low and its off-topic
+                      # questions start finding passages. Tune it for YOUR docs with eval.py.
 
 
 # ---------------------------------------------------------------- Step 3: generate
@@ -71,3 +73,8 @@ MAX_SAVED_MESSAGES = 50    # older messages are deleted so the file can't grow f
 MIN_QUESTION_WORDS = 2
 MAX_QUESTION_CHARS = 1000
 MIN_ANSWER_CHARS = 2       # "78%" is a perfectly good answer, so only reject (nearly) empty ones
+
+
+# ---------------------------------------------------------------- Evaluation (eval.py, RAGAS)
+EVAL_MODEL = os.getenv("EVAL_MODEL", OPENAI_MODEL)   # the "judge" that scores the answers
+EVAL_EMBEDDING_MODEL = "text-embedding-3-small"     # used by RAGAS's answer relevance score
